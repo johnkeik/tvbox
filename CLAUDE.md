@@ -55,6 +55,13 @@ sudo intel_gpu_top                       # "Video" busy > 0 = HW decode
 - Η κάμερα είναι **babycam**. **Μην τραβάς στιγμιότυπα όσο είναι ανοιχτή
   κάμερα ή PiP** — κλείσε πρώτα (`/api/pip/toggle`, Esc) και έλεγξε με
   `wmctrl -l` ότι δεν υπάρχει παράθυρο `tvbox-cam-*`/`tvbox-pip`.
+- **Η αρχική (μενού) δείχνει κι αυτή ζωντανά την κάμερα** (widget). Μην
+  τραβάς στιγμιότυπο της TV όσο φαίνεται το μενού. Για το UI δοκίμαζε τοπικά
+  με mock backend και ψεύτικη εικόνα (π.χ. headless Chrome· `?t=<ISO ώρα>`
+  και `?cloud=<%>` αλλάζουν τον ουρανό, `?nofocus=1` ξεκινά την κάμερα χωρίς
+  εστίαση παραθύρου). Τη ροή στην TV έλεγξέ την μετρώντας καρέ, όχι κοιτώντας τα.
+- Το `/api/cam/<n>.mjpg` απαντά **μόνο σε 127.0.0.1** (403 από LAN). Ο κωδικός
+  πάει στο ffmpeg μέσω αρχείου ffconcat 600 στο `$XDG_RUNTIME_DIR`.
 
 ## Αρχιτεκτονική
 
@@ -79,7 +86,8 @@ systemd --user (linger):
   `background`). Το backend το διαβάζει στην εκκίνηση (ή `POST /api/reload`).
 - **Backend** (stdlib + python3-yaml): σερβίρει `launcher/frontend/`
   (`/` μενού, `/remote` κινητό) και το `/api/*` (apps, launch, home, back,
-  key, type, volume, wifi, wifi/connect, pip/toggle, pip/next, power, state).
+  key, type, volume, wifi, wifi/connect, pip/toggle, pip/next, power, state,
+  weather, cam/<n>.mjpg).
   Μία «τρέχουσα» εφαρμογή: νέα εφαρμογή ή Home κλείνει την προηγούμενη
   (`keep_alive` → Esc + ελαχιστοποίηση). Μεγιστοποιεί το παράθυρο μόλις
   εμφανιστεί. Βρόχος 2 s: autostart των `background`, ανίχνευση cast, PiP από πάνω.
@@ -94,6 +102,16 @@ systemd --user (linger):
   και το `--start-maximized` του Chrome. Κάθε Chrome έχει `--class=tvbox-<id>`
   και δικό του προφίλ στο `~/.local/share/tvbox/chrome-<id>`. Το μενού **δεν**
   είναι `--kiosk` (πραγματικό fullscreen θα έμενε πάνω από τις εφαρμογές).
+- **Αρχική**: ρολόι, καιρός (`/api/weather` → Open-Meteo, cache 10′, πόλη στο
+  `WEATHER_PLACE`) και widget κάμερας. Φόντο = ουρανός πάνω από τον Θερμαϊκό
+  με τον Όλυμπο· τα χρώματα από το ύψος του ήλιου (υπολογίζεται στο `app.js`)
+  και τη συννεφιά. Γραμματοσειρά Commissioner (OFL) τοπικά στο `frontend/fonts/`.
+- **Widget κάμερας**: ffmpeg RTSP stream2 → MJPEG (`CamStream`), ένα κάθε φορά.
+  Το frontend το διαβάζει με `fetch` και ζωγραφίζει σε canvas (ανιχνεύει
+  κόλλημα, επανασύνδεση). Τρέχει μόνο όσο το μενού έχει εστίαση και είναι στην
+  αρχική· το backend κόβει τη ροή σε κάθε `launch`. Οι Tapo έχουν ακανόνιστα
+  timestamps → `setpts=N/(15*TB)`. Το ffmpeg κολλάει σε γεμάτο pipe και αγνοεί
+  SIGTERM → κλείσε πρώτα το stdout, μετά SIGKILL αν χρειαστεί.
 - **Κάμερες**: `launcher/cameras/cam.sh <n> <hd|sd> <full|left|right|pip>`
   (mpv, VA-API, low-latency, `--untimed`, loop επανασύνδεσης· exit 0 = ο χρήστης
   το έκλεισε). Γεωμετρία από `xdotool getdisplaygeometry`, ώστε να ανοίγει

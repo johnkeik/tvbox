@@ -5,15 +5,55 @@
 <title>tvbox</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<header>
-  <div class="brand">tvbox</div>
-  <div><div id="clock"></div><div id="date"></div></div>
-</header>
+<body class="booting">
+
+<!-- Φόντο: ο ουρανός πάνω από τον Θερμαϊκό, με τον Όλυμπο απέναντι.
+     Τα χρώματα ακολουθούν τη θέση του ήλιου στη Θεσσαλονίκη (app.js → sky). -->
+<div id="sky" aria-hidden="true">
+  <div class="stars"></div>
+  <div class="sun"></div>
+  <svg class="range" viewBox="0 0 1000 120" preserveAspectRatio="none">
+    <path class="far" d="M0 120V106C50 101 90 103 140 99S230 96 270 101 320 109 350 114L380 120Z"/>
+    <path class="olympus" d="M 295 120 C 345 117 385 112 425 104 S 475 92 501 80 529 60 547 48 563 37 575 29 L 583 24 589 27 597 19 605 14 612 17 620 11 628 18 636 22 647 31 C 659 40 671 47 687 56 S 725 72 755 84 800 99 825 103 C880 108 950 110 1000 111 V120Z"/>
+  </svg>
+  <div class="sea">
+    <div class="glint"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+</div>
+
+<header id="corner"><div class="clock" data-clock></div></header>
 
 <main>
   <section class="view active" id="view-home">
-    <div class="tiles" id="tiles"></div>
+    <div class="ambient">
+      <div class="now">
+        <div class="clock big" data-clock></div>
+        <div class="date" data-date></div>
+      </div>
+      <div class="weather" id="weather" hidden>
+        <div class="w-place" id="w-place"></div>
+        <div class="w-main">
+          <span class="w-icon" id="w-icon"></span>
+          <span class="w-temp" id="w-temp"></span>
+        </div>
+        <div class="w-desc" id="w-desc"></div>
+        <div class="w-facts" id="w-facts"></div>
+        <ol class="w-hours" id="w-hours"></ol>
+      </div>
+    </div>
+
+    <div class="shelf" id="shelf">
+      <div class="cam focusable" id="cam" hidden>
+        <canvas id="cam-canvas" width="640" height="360"></canvas>
+        <div class="cam-state" id="cam-state">Σύνδεση με την κάμερα…</div>
+        <div class="cam-bar">
+          <span class="live"><i></i>Ζωντανά</span>
+          <span class="cam-name" id="cam-name">Κάμερα</span>
+          <span class="cam-hint">Enter για πλήρη οθόνη</span>
+        </div>
+      </div>
+      <div class="tiles" id="tiles"></div>
+    </div>
   </section>
 
   <section class="view" id="view-settings">
@@ -33,13 +73,13 @@
       <div class="row focusable" data-action="reboot"><span class="label">Επανεκκίνηση</span></div>
       <div class="row focusable danger" data-action="poweroff"><span class="label">Τερματισμός</span></div>
     </div>
-    <div class="hint"><b>←/→</b> ένταση · <b>Enter</b> επιλογή · <b>Esc</b> πίσω</div>
+    <div class="hint"><b>←/→</b> ένταση <span class="sep"></span> <b>Enter</b> επιλογή <span class="sep"></span> <b>Esc</b> πίσω</div>
   </section>
 
   <section class="view" id="view-wifi">
     <h1>WiFi</h1>
     <div class="list" id="wifi-list"><div class="row"><span class="label">Αναζήτηση δικτύων…</span></div></div>
-    <div class="hint"><b>Enter</b> σύνδεση · <b>Esc</b> πίσω</div>
+    <div class="hint"><b>Enter</b> σύνδεση <span class="sep"></span> <b>Esc</b> πίσω</div>
   </section>
 </main>
 

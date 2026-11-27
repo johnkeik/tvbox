@@ -16,8 +16,10 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import urllib.parse
 from urllib.parse import urlparse
 
 import yaml
@@ -29,6 +31,10 @@ CAMERAS_ENV = Path("/etc/tvbox/cameras.env")
 PORT = int(os.environ.get("TVBOX_PORT", "8080"))
 LAUNCHER_WINDOW = r"tvbox-launcher"
 PIP_TITLE = "tvbox-pip"
+
+# Widget καιρού στην αρχική (Open-Meteo, χωρίς κλειδί).
+WEATHER_PLACE = {"name": "Θεσσαλονίκη", "lat": 40.6403, "lon": 22.9439}
+WEATHER_TTL = 600
 
 os.environ.setdefault("DISPLAY", ":0")
 
@@ -175,6 +181,7 @@ class Apps:
             app = self.by_id[app_id]
             if app["type"] == "internal":
                 return
+            camstream.stop_all()  # το μενού κρύβεται· η κάμερα μένει ελεύθερη
             if self.current and self.current != app_id:
                 self._leave(self.current)
             self.current = app_id
@@ -339,6 +346,146 @@ class Pip:
             self._start()
 
 
+# --------------------------------------------------------------------------
+# Ζωντανή εικόνα κάμερας για το widget της αρχικής (MJPEG μέσω ffmpeg)
+# --------------------------------------------------------------------------
+
+class CamStream:
+    """RTSP (stream2, SD) → MJPEG. Σερβίρεται μόνο στο 127.0.0.1 (το μενού),
+    ποτέ στο LAN: η κάμερα είναι babycam και το backend δεν έχει PIN.
+    Ο κωδικός πάει στο ffmpeg μέσω αρχείου ffconcat 600, όχι στη γραμμή εντολών."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.procs = set()
+
+    def _creds(self, n):
+        # Το cameras.env είναι γραμμένο με printf %q → το διαβάζει το bash.
+        # Οι τιμές έρχονται από stdout (όχι argv), χωρισμένες με \0.
+        script = f'. {shlex.quote(str(CAMERAS_ENV))}; printf "%s\\0" "$CAM_USER" "$CAM_PASS" "$CAM{int(n)}_HOST"'
+        out = run(["bash", "-c", script])
+        parts = out.split("\0")
+        if len(parts) < 3 or not parts[2]:
+            return None
+        return parts[0], parts[1], parts[2]
+
+    @staticmethod
+    def _kill(p):
+        """SIGTERM και, αν το ffmpeg κολλήσει (π.χ. σε γεμάτο pipe), SIGKILL."""
+        if p.poll() is not None:
+            return
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
+
+        def reap():
+            try:
+                p.wait(3)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(p.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                p.wait()
+        threading.Thread(target=reap, daemon=True).start()
+
+    def stop_all(self):
+        with self.lock:
+            procs, self.procs = self.procs, set()
+        for p in procs:
+            self._kill(p)
+
+    def serve(self, handler, n):
+        creds = self._creds(n)
+        if not creds:
+            return handler._json({"error": "no camera"}, 404)
+        self.stop_all()  # ένα widget, μία ροή (και οι Tapo δέχονται λίγες συνδέσεις)
+        user, password, host = (urllib.parse.quote(c, safe="") for c in creds)
+        rundir = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
+        conf = rundir / f"tvbox-widget-{os.getpid()}-{threading.get_ident()}.ffconcat"
+        fd = os.open(conf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write("ffconcat version 1.0\n"
+                    f"file 'rtsp://{user}:{password}@{host}:554/stream2'\n"
+                    "option rtsp_transport tcp\n"
+                    "option probesize 65536\n"
+                    "option analyzeduration 1000000\n")
+        del password, creds
+        cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+               "-f", "concat", "-safe", "0", "-protocol_whitelist", "file,rtsp,rtp,tcp,udp",
+               "-fflags", "nobuffer", "-flags", "low_delay", "-i", str(conf),
+               # Οι Tapo έχουν ακανόνιστα timestamps· στο MJPEG δεν μετράνε.
+               "-an", "-vf", "setpts=N/(15*TB)", "-fps_mode", "passthrough",
+               "-c:v", "mjpeg", "-q:v", "5", "-f", "mpjpeg", "-"]
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, start_new_session=True,
+                             stderr=open(LOGDIR / "widget-cam.log", "w"))
+        with self.lock:
+            self.procs.add(p)
+        try:
+            handler.send_response(200)
+            handler.send_header("Content-Type", "multipart/x-mixed-replace;boundary=ffmpeg")
+            handler.send_header("Cache-Control", "no-store")
+            handler.send_header("Connection", "close")
+            handler.end_headers()
+            first = True
+            while True:
+                chunk = p.stdout.read1(65536)
+                if not chunk:
+                    break
+                if first:
+                    conf.unlink(missing_ok=True)  # το ffmpeg το έχει ήδη διαβάσει
+                    first = False
+                handler.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            conf.unlink(missing_ok=True)
+            p.stdout.close()  # αλλιώς το ffmpeg μένει μπλοκαρισμένο στο write
+            self._kill(p)
+            with self.lock:
+                self.procs.discard(p)
+            handler.close_connection = True
+
+
+# --------------------------------------------------------------------------
+# Καιρός (Open-Meteo), με cache ώστε το μενού να ανοίγει αμέσως
+# --------------------------------------------------------------------------
+
+class Weather:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.data = None
+        self.at = 0.0
+
+    def url(self):
+        q = {
+            "latitude": WEATHER_PLACE["lat"], "longitude": WEATHER_PLACE["lon"],
+            "timezone": "Europe/Athens", "forecast_days": 2, "wind_speed_unit": "kmh",
+            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,"
+                       "weather_code,cloud_cover,wind_speed_10m,is_day",
+            "hourly": "temperature_2m,weather_code,precipitation_probability,is_day",
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset",
+        }
+        return "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q)
+
+    def get(self):
+        with self.lock:
+            if self.data and time.time() - self.at < WEATHER_TTL:
+                return self.data
+            try:
+                req = urllib.request.Request(self.url(), headers={"User-Agent": "tvbox"})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    data = json.loads(r.read())
+                data["place"] = WEATHER_PLACE["name"]
+                self.data, self.at = data, time.time()
+            except (OSError, ValueError) as e:
+                log("weather:", e)
+                if not self.data:
+                    return None
+            return self.data
+
+
 def raise_pip():
     for wid in find_windows(PIP_TITLE):
         run(["wmctrl", "-i", "-r", wid, "-b", "add,above"])
@@ -436,7 +583,7 @@ def type_text(text):
 
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
-        ".json": "application/json", ".ico": "image/x-icon"}
+        ".json": "application/json", ".ico": "image/x-icon", ".woff2": "font/woff2"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -475,6 +622,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(volume_get())
         if path == "/api/wifi":
             return self._json(wifi_list())
+        if path == "/api/weather":
+            w = weather.get()
+            return self._json(w) if w else self._json({"error": "unavailable"}, 503)
+        m = re.fullmatch(r"/api/cam/(\d)\.mjpg", path)
+        if m:
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "local only"}, 403)
+            return camstream.serve(self, m.group(1))
         if path in ("/", "/index.html"):
             path = "/index.html"
         elif path in ("/remote", "/remote/"):
@@ -549,6 +704,8 @@ LOGDIR.mkdir(parents=True, exist_ok=True)
 apps = Apps()
 cast = Cast()
 pip = Pip()
+camstream = CamStream()
+weather = Weather()
 
 if __name__ == "__main__":
     threading.Thread(target=background_loop, daemon=True).start()

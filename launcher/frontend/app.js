@@ -21,13 +21,321 @@ function toast(msg, ms = 2500) {
 }
 
 // ---------------------------------------------------------------- ώρα
+// Για δοκιμές: ?t=2026-11-28T16:45 (ώρα) και ?cloud=80 (συννεφιά %).
+const params = new URLSearchParams(location.search);
+const timeOffset = params.has('t') ? new Date(params.get('t')) - Date.now() : 0;
+const now = () => new Date(Date.now() + timeOffset);
+
 function tick() {
-  const now = new Date();
-  $('#clock').textContent = now.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  $('#date').textContent = now.toLocaleDateString('el-GR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const d = now();
+  const time = d.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const date = d.toLocaleDateString('el-GR', { weekday: 'long', day: 'numeric', month: 'long' });
+  $$('[data-clock]').forEach(el => { if (el.textContent !== time) el.textContent = time; });
+  $$('[data-date]').forEach(el => { if (el.textContent !== date) el.textContent = date; });
 }
 tick();
 setInterval(tick, 1000);
+
+// ---------------------------------------------------------------- ουρανός
+// Τα χρώματα του φόντου ακολουθούν το ύψος του ήλιου πάνω από τη Θεσσαλονίκη
+// (υπολογίζεται τοπικά, δεν χρειάζεται δίκτυο) και τη συννεφιά του καιρού.
+const PLACE = { lat: 40.6403, lon: 22.9439 };
+
+function sunPosition(date, lat, lon) {
+  const rad = Math.PI / 180;
+  const d = date.getTime() / 86400000 - 10957.5;            // μέρες από J2000
+  const g = (357.529 + 0.98560028 * d) * rad;
+  const q = 280.459 + 0.98564736 * d;
+  const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * rad;
+  const e = (23.439 - 0.00000036 * d) * rad;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+  const dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const gmst = ((18.697374558 + 24.06570982441908 * d) % 24 + 24) % 24;
+  const ha = (gmst * 15 + lon) * rad - ra;
+  const la = lat * rad;
+  const el = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha));
+  const az = Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(la) - Math.sin(la) * Math.cos(ha));
+  return { el: el / rad, az: ((az / rad) + 360) % 360 };
+}
+
+// Στάσεις ανά ύψος ήλιου (μοίρες): ουρανός (πάνω/μέση/ορίζοντας), νερό, βουνά, ήλιος.
+const SKY = [
+  { el: -18, top: '#070f20', mid: '#0e1a31', low: '#1a2a47', sea: '#0f1d31', range: '#0a1526', far: '#101d33', sun: [150, 175, 225], a: 0,   stars: 1,  glint: .16 },
+  { el: -8,  top: '#0c1530', mid: '#1d2450', low: '#463b66', sea: '#18233f', range: '#111932', far: '#1c2544', sun: [235, 140, 125], a: .18, stars: .5, glint: .22 },
+  { el: -2,  top: '#18234d', mid: '#463e70', low: '#d47f5c', sea: '#36314e', range: '#221d3a', far: '#3a3050', sun: [255, 150, 90],  a: .7,  stars: .1, glint: .7 },
+  { el: 4,   top: '#22407a', mid: '#5d6e9d', low: '#eeb07f', sea: '#384460', range: '#29304e', far: '#494a66', sun: [255, 190, 130], a: .8,  stars: 0,  glint: .75 },
+  { el: 15,  top: '#28578f', mid: '#4c81b8', low: '#9cbdd9', sea: '#2b4864', range: '#31435c', far: '#566d87', sun: [255, 238, 210], a: .5,  stars: 0,  glint: .5 },
+  { el: 40,  top: '#21558c', mid: '#4481bb', low: '#90b7d7', sea: '#274562', range: '#314760', far: '#58728e', sun: [255, 250, 235], a: .4,  stars: 0,  glint: .42 },
+];
+
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const lerp = (a, b, t) => a + (b - a) * t;
+const mixRGB = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
+const rgb = c => `rgb(${c.map(Math.round).join(',')})`;
+// Συννεφιά: αποχρωματισμός προς το γκρι της ίδιας φωτεινότητας + λίγο σκοτείνιασμα.
+function overcast(c, k, dark) {
+  const y = c[0] * .3 + c[1] * .59 + c[2] * .11;
+  return mixRGB(c, [y, y * 1.02, y * 1.08], k).map(v => v * (1 - dark));
+}
+
+const sky = { cloud: params.has('cloud') ? +params.get('cloud') : 20, wet: false };
+
+function paintSky() {
+  const { el, az } = sunPosition(now(), PLACE.lat, PLACE.lon);
+  let i = SKY.findIndex(s => s.el > el);
+  if (i === -1) i = SKY.length;
+  const A = SKY[Math.max(0, i - 1)], B = SKY[Math.min(SKY.length - 1, i)];
+  const t = A === B ? 0 : Math.min(1, Math.max(0, (el - A.el) / (B.el - A.el)));
+  const k = Math.min(1, sky.cloud / 100) * .6;
+  const dark = (sky.wet ? .18 : 0) + k * .12;
+  const css = document.documentElement.style;
+  for (const key of ['top', 'mid', 'low', 'sea', 'range', 'far']) {
+    const c = overcast(mixRGB(hex(A[key]), hex(B[key]), t), key === 'range' ? k * .5 : k, dark);
+    css.setProperty({ top: '--sky-top', mid: '--sky-mid', low: '--sky-low', sea: '--sea-top',
+                      range: '--range', far: '--far' }[key], rgb(c));
+  }
+  const veil = 1 - Math.min(1, sky.cloud / 100) * .75;
+  css.setProperty('--sun-color', mixRGB(A.sun, B.sun, t).map(Math.round).join(','));
+  css.setProperty('--sun-alpha', (lerp(A.a, B.a, t) * veil).toFixed(3));
+  css.setProperty('--stars', (lerp(A.stars, B.stars, t) * (1 - Math.min(1, sky.cloud / 100))).toFixed(3));
+  css.setProperty('--glint', (lerp(A.glint, B.glint, t) * (.4 + .6 * veil)).toFixed(3));
+  // Κοιτάμε νοτιοδυτικά, προς τον Όλυμπο: ανατολή αριστερά, δύση πίσω από το βουνό.
+  css.setProperty('--sun-x', Math.min(92, Math.max(8, 50 + (az - 180) * .32)).toFixed(1) + '%');
+  css.setProperty('--sun-y', Math.max(8, 50 - el * .9).toFixed(1) + 'vh');
+}
+
+function scatterStars() {
+  const box = $('#sky .stars');
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 80; n++) {
+    const s = document.createElement('i');
+    const y = Math.pow(rnd(), 1.4) * 100;   // πυκνότερα ψηλά
+    s.style.cssText = `left:${(rnd() * 100).toFixed(2)}%;top:${y.toFixed(2)}%;opacity:${(.35 + rnd() * .6).toFixed(2)}`;
+    if (rnd() < .3) { s.className = 'tw'; s.style.animationDelay = `-${(rnd() * 7).toFixed(1)}s`; }
+    if (rnd() < .12) s.style.transform = 'scale(1.6)';
+    box.appendChild(s);
+  }
+}
+scatterStars();
+paintSky();
+setInterval(paintSky, 60000);
+
+// ---------------------------------------------------------------- καιρός
+const WMO = {
+  0: 'Αίθριος', 1: 'Κυρίως αίθριος', 2: 'Λίγα σύννεφα', 3: 'Συννεφιά',
+  45: 'Ομίχλη', 48: 'Ομίχλη με πάχνη',
+  51: 'Ψιχάλες', 53: 'Ψιχάλες', 55: 'Πυκνές ψιχάλες', 56: 'Παγωμένες ψιχάλες', 57: 'Παγωμένες ψιχάλες',
+  61: 'Ασθενής βροχή', 63: 'Βροχή', 65: 'Δυνατή βροχή', 66: 'Παγωμένη βροχή', 67: 'Παγωμένη βροχή',
+  71: 'Λίγο χιόνι', 73: 'Χιονόπτωση', 75: 'Πυκνή χιονόπτωση', 77: 'Χιονόνερο',
+  80: 'Μπόρες', 81: 'Μπόρες', 82: 'Ισχυρές μπόρες', 85: 'Χιονοπτώσεις', 86: 'Πυκνές χιονοπτώσεις',
+  95: 'Καταιγίδα', 96: 'Καταιγίδα με χαλάζι', 99: 'Καταιγίδα με χαλάζι',
+};
+function wmoKind(c) {
+  if (c === 0) return 'clear';
+  if (c <= 2) return 'partly';
+  if (c === 3) return 'cloud';
+  if (c <= 48) return 'fog';
+  if (c <= 57) return 'drizzle';
+  if (c <= 67 || (c >= 80 && c <= 82)) return 'rain';
+  if (c <= 86) return 'snow';
+  return 'storm';
+}
+
+// Εικονίδια γραμμής, ίδιο πάχος με τα πλακίδια. Ο ήλιος σε ζεστό τόνο.
+let maskSeq = 0;
+function weatherIcon(code, day) {
+  const kind = wmoKind(code);
+  const warm = '#ffcf87';
+  const cloud = 'M7 18.5h10a4 4 0 0 0 .6-7.96A5.5 5.5 0 0 0 7.1 9.6 4.5 4.5 0 0 0 7 18.5z';
+  const rays = (cx, cy, r1, r2, only) => [0, 45, 90, 135, 180, 225, 270, 315]
+    .filter(a => !only || only.includes(a)).map(a => {
+      const t = a * Math.PI / 180;
+      return `M${(cx + Math.cos(t) * r1).toFixed(2)} ${(cy + Math.sin(t) * r1).toFixed(2)}L${(cx + Math.cos(t) * r2).toFixed(2)} ${(cy + Math.sin(t) * r2).toFixed(2)}`;
+    }).join('');
+  const sun = `<g stroke="${warm}"><circle cx="12" cy="12" r="4.2"/><path d="${rays(12, 12, 6.6, 9)}"/></g>`;
+  const moon = `<path stroke="${warm}" d="M19 14.6A7.4 7.4 0 0 1 9.4 5a7.4 7.4 0 1 0 9.6 9.6z"/>`;
+  let body;
+  if (kind === 'clear') body = day ? sun : moon;
+  else if (kind === 'partly') {
+    const id = 'wm' + (++maskSeq);
+    const peek = day
+      ? `<g stroke="${warm}"><circle cx="9" cy="8.5" r="3.2"/><path d="${rays(9, 8.5, 5, 6.8, [135, 180, 225, 270, 315])}"/></g>`
+      : `<path stroke="${warm}" d="M13.2 9.6A4.6 4.6 0 0 1 7.2 3.6a4.6 4.6 0 1 0 6 6z"/>`;
+    body = `<mask id="${id}"><rect width="24" height="24" fill="#fff"/><path d="${cloud}" transform="translate(2.5 2)" fill="#000" stroke="#000" stroke-width="3"/></mask>
+      <g mask="url(#${id})">${peek}</g><path d="${cloud}" transform="translate(2.5 2)"/>`;
+  } else {
+    const up = `<path d="${cloud}" transform="translate(0 -3.5)"/>`;
+    const below = {
+      cloud: '', fog: '<path d="M5 18.5h14M7 21.5h10"/>',
+      drizzle: '<path d="M8 18.5v.5M12 19.5v.5M16 18.5v.5M10 21.5v.5M14 21.5v.5"/>',
+      rain: '<path d="M8.5 17.5l-1.2 3.5M12.5 17.5l-1.2 3.5M16.5 17.5l-1.2 3.5"/>',
+      snow: '<path d="M8 18.5v.1M12 20v.1M16 18.5v.1M10 22v.1M14 22v.1" stroke-width="2.4"/>',
+      storm: `<path stroke="${warm}" d="M12.5 15.5l-2.5 4h3.5l-2 4"/>`,
+    }[kind];
+    body = kind === 'cloud' ? `<path d="${cloud}" transform="translate(0 -1.5)"/>` : up + below;
+  }
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+}
+
+const deg = v => Math.round(v) + '°';
+
+function renderWeather(w) {
+  const c = w.current;
+  $('#w-place').textContent = w.place || 'Θεσσαλονίκη';
+  $('#w-icon').innerHTML = weatherIcon(c.weather_code, c.is_day);
+  $('#w-temp').textContent = deg(c.temperature_2m);
+  $('#w-desc').textContent = WMO[c.weather_code] || '';
+  const facts = [`Αισθητή ${deg(c.apparent_temperature)}`,
+                 `↑${deg(w.daily.temperature_2m_max[0])} ↓${deg(w.daily.temperature_2m_min[0])}`,
+                 `Άνεμος ${Math.round(c.wind_speed_10m)} km/h`];
+  $('#w-facts').innerHTML = '';
+  for (const f of facts) {
+    const s = document.createElement('span');
+    s.textContent = f;
+    $('#w-facts').appendChild(s);
+  }
+  // Οι επόμενες ώρες, ανά τρεις.
+  const h = w.hourly;
+  const nowHour = c.time.slice(0, 13);
+  let i = h.time.findIndex(t => t.slice(0, 13) === nowHour);
+  if (i < 0) i = 0;
+  const list = $('#w-hours');
+  list.innerHTML = '';
+  for (let j = i + 3; j < h.time.length && list.children.length < 5; j += 3) {
+    const li = document.createElement('li');
+    const p = h.precipitation_probability[j];
+    li.innerHTML = `<span class="h">${h.time[j].slice(11, 16)}</span>${weatherIcon(h.weather_code[j], h.is_day[j])}
+      <span class="t">${deg(h.temperature_2m[j])}</span><span class="p">${p >= 30 ? p + '%' : ''}</span>`;
+    list.appendChild(li);
+  }
+  $('#weather').hidden = false;
+
+  if (!params.has('cloud')) sky.cloud = c.cloud_cover;
+  sky.wet = ['rain', 'drizzle', 'storm', 'snow'].includes(wmoKind(c.weather_code));
+  paintSky();
+}
+
+async function loadWeather() {
+  try {
+    const r = await fetch('/api/weather');
+    if (r.ok) renderWeather(await r.json());
+  } catch { /* χωρίς δίκτυο: ο καιρός μένει κρυφός, ο ουρανός δουλεύει */ }
+}
+loadWeather();
+setInterval(loadWeather, 10 * 60 * 1000);
+
+// ---------------------------------------------------------------- κάμερα
+// Το backend στέλνει MJPEG (μόνο στο 127.0.0.1). Το διαβάζουμε με fetch και
+// ζωγραφίζουμε κάθε καρέ σε canvas, ώστε να ξέρουμε πότε παίζει, πότε κόλλησε,
+// και να το σταματάμε όταν το μενού δεν φαίνεται.
+const cam = {
+  count: 0, n: 1, ctrl: null, lastFrame: 0, retryAt: 0,
+
+  wanted() {
+    return this.count > 0 && $('#view-home').classList.contains('active') && !document.hidden &&
+      !dialogDone && (document.hasFocus() || params.has('nofocus'));
+  },
+
+  sync() {
+    if (this.wanted()) {
+      if (!this.ctrl && Date.now() >= this.retryAt) this.start();
+      else if (this.ctrl && this.lastFrame && Date.now() - this.lastFrame > 6000) this.fail();
+    } else if (this.ctrl) {
+      this.stop();
+    }
+  },
+
+  state(text) {
+    $('#cam').classList.toggle('playing', !text);
+    if (text) $('#cam-state').textContent = text;
+  },
+
+  stop() {
+    this.ctrl?.abort();
+    this.ctrl = null;
+    this.lastFrame = 0;
+    this.state('Σύνδεση με την κάμερα…');
+  },
+
+  fail() {
+    this.stop();
+    this.state('Η κάμερα δεν απαντά. Νέα προσπάθεια σε λίγα δευτερόλεπτα.');
+    this.retryAt = Date.now() + 5000;
+  },
+
+  async start() {
+    const ctrl = this.ctrl = new AbortController();
+    this.state('Σύνδεση με την κάμερα…');
+    this.lastFrame = Date.now() + 8000;   // περιθώριο για το πρώτο καρέ
+    try {
+      const r = await fetch(`/api/cam/${this.n}.mjpg`, { signal: ctrl.signal, cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      await this.read(r.body.getReader(), ctrl);
+      throw new Error('τέλος ροής');
+    } catch (e) {
+      if (ctrl === this.ctrl) this.fail();
+    }
+  },
+
+  async read(reader, ctrl) {
+    const canvas = $('#cam-canvas');
+    const ctx = canvas.getContext('2d');
+    const sep = [13, 10, 13, 10];
+    let buf = new Uint8Array(0);
+    let busy = false;
+    const find = (a, start) => {
+      outer: for (let i = start; i <= a.length - 4; i++) {
+        for (let j = 0; j < 4; j++) if (a[i + j] !== sep[j]) continue outer;
+        return i;
+      }
+      return -1;
+    };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done || ctrl !== this.ctrl) return;
+      const next = new Uint8Array(buf.length + value.length);
+      next.set(buf); next.set(value, buf.length);
+      buf = next;
+      for (;;) {
+        const he = find(buf, 0);
+        if (he < 0) break;
+        const head = new TextDecoder().decode(buf.subarray(0, he));
+        const m = /content-length:\s*(\d+)/i.exec(head);
+        if (!m) { buf = buf.subarray(he + 4); continue; }
+        const start = he + 4, end = start + +m[1];
+        if (buf.length < end) break;
+        const jpg = buf.slice(start, end);
+        buf = buf.subarray(end);
+        if (busy) continue;   // αν αργεί η αποκωδικοποίηση, πετάμε καρέ (χαμηλή καθυστέρηση)
+        busy = true;
+        createImageBitmap(new Blob([jpg], { type: 'image/jpeg' })).then(bmp => {
+          if (ctrl === this.ctrl) {
+            if (canvas.width !== bmp.width) { canvas.width = bmp.width; canvas.height = bmp.height; }
+            ctx.drawImage(bmp, 0, 0);
+            this.lastFrame = Date.now();
+            if (!$('#cam').classList.contains('playing')) this.state('');
+          }
+          bmp.close();
+        }).catch(() => {}).finally(() => { busy = false; });
+      }
+    }
+  },
+};
+
+async function initCam() {
+  try {
+    const s = await api('state');
+    cam.count = s.cameras || 0;
+  } catch { cam.count = 0; }
+  $('#cam').hidden = !cam.count;
+  $('#cam-name').textContent = cam.count > 1 ? 'Κάμερα ' + cam.n : 'Κάμερα';
+  cam.sync();
+}
+setInterval(() => cam.sync(), 2000);
+window.addEventListener('blur', () => cam.sync());
+window.addEventListener('focus', () => cam.sync());
+document.addEventListener('visibilitychange', () => cam.sync());
 
 // ---------------------------------------------------------------- εστίαση
 let focused = null;
@@ -73,8 +381,10 @@ function move(dir) {
 
 function show(viewId) {
   $$('.view').forEach(v => v.classList.toggle('active', v.id === viewId));
+  document.body.classList.toggle('home', viewId === 'view-home');
   const v = $('#' + viewId);
-  focus(remembered[viewId] && v.contains(remembered[viewId]) ? remembered[viewId] : $('.focusable', v));
+  focus(remembered[viewId] && v.contains(remembered[viewId]) ? remembered[viewId] : $('.tile', v) || $('.focusable', v));
+  cam.sync();
 }
 
 // ---------------------------------------------------------------- διάλογοι
@@ -86,10 +396,12 @@ function openDialog(id) {
     d._prevFocus = focused;
     d.classList.add('active');
     focus($('input.focusable', d) || $('[data-answer="no"]', d));
+    cam.sync();
     dialogDone = answer => {
       d.classList.remove('active');
       dialogDone = null;
       focus(d._prevFocus);
+      cam.sync();
       resolve(answer);
     };
   });
@@ -121,6 +433,11 @@ async function loadApps() {
 }
 
 async function launch(tile) {
+  if (tile.id === 'cam') {
+    cam.stop();
+    toast('Άνοιγμα κάμερας…');
+    return api('launch', { id: 'cameras' });
+  }
   if (tile.dataset.type === 'internal') {
     if (tile.dataset.id === 'settings') { show('view-settings'); refreshSettings(); }
     return;
@@ -207,7 +524,7 @@ function activate(el) {
   const d = el.closest('.dialog');
   if (d && el.dataset.answer) return dialogDone?.(el.dataset.answer);
   if (d && el.tagName === 'INPUT') return dialogDone?.('yes');
-  if (el.classList.contains('tile')) return launch(el);
+  if (el.classList.contains('tile') || el.id === 'cam') return launch(el);
   if (el.dataset.ssid !== undefined) return connectWifi(el);
   switch (el.dataset.action) {
     case 'volume': return api('volume', { mute: 'toggle' }).then(renderVolume);
@@ -257,4 +574,8 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('focus', () => { if (!dialogDone && $('#view-wifi').classList.contains('active') === false) refreshSettings(); });
 
-loadApps().catch(() => setTimeout(() => location.reload(), 2000));
+document.body.classList.add('home');
+loadApps()
+  .then(initCam)
+  .then(() => requestAnimationFrame(() => document.body.classList.remove('booting')))
+  .catch(() => setTimeout(() => location.reload(), 2000));

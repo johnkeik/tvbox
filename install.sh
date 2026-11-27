@@ -276,7 +276,8 @@ phase_launcher() {
   local home units
   home=$(getent passwd "$TV_USER" | cut -d: -f6)
   units="$home/.config/systemd/user"
-  apt_install python3-yaml python3-evdev xdotool wmctrl pipewire-bin
+  # ffmpeg: ζωντανή εικόνα κάμερας (MJPEG) στο widget της αρχικής.
+  apt_install python3-yaml python3-evdev xdotool wmctrl pipewire-bin ffmpeg
   # Το tvbox-keys διαβάζει το /dev/input/* → ομάδα input (ισχύει μετά το reboot).
   if ! id -nG "$TV_USER" | grep -qw input; then
     sudo usermod -aG input "$TV_USER"
