@@ -4,7 +4,7 @@
 κατευθείαν σε μενού πλήρους οθόνης με πλακίδια (Stremio, YouTube, Browser,
 Κάμερες, Cosmote TV, Ρυθμίσεις) και χειρίζεται με βελάκια/Enter/Back.
 
-> Σε εξέλιξη. Ολοκληρωμένες φάσεις: **1 (βάση)**, **2 (γραφικά)**.
+> Σε εξέλιξη. Ολοκληρωμένες φάσεις: **1 (βάση)**, **2 (γραφικά)**, **3 (εφαρμογές)**.
 
 ## Εγκατάσταση
 
@@ -24,6 +24,10 @@ sudo reboot   # αν το ζητήσει
 
 Κανένας κωδικός δεν μπαίνει στο repo.
 
+- **Κάμερες**: `/etc/tvbox/cameras.env` (600). Ορίζονται/αλλάζουν με
+  `ssh -t tv@tvbox ~/tvbox/launcher/cameras/setup.sh`. Θέλει «Λογαριασμό
+  κάμερας» από την εφαρμογή Tapo (κάμερα → ⚙ → Προηγμένες ρυθμίσεις), όχι
+  τον λογαριασμό TP-Link.
 - **WiFi**: ο NetworkManager τον κρατά στο
   `/etc/NetworkManager/system-connections/` (root, 600). Στο πρώτο τρέξιμο
   μεταφέρεται αυτόματα από το `/etc/network/interfaces` του installer του
@@ -40,6 +44,18 @@ sudo reboot   # αν το ζητήσει
    της Google, policies στο `/etc/opt/chrome/policies/managed/tvbox.json`.
    Πληκτρολόγιο US + ελληνικά με **Alt+Shift**. Χωρίς DPMS/screensaver,
    κρυφός κέρσορας (unclutter).
+
+3. **Εφαρμογές** (`launcher/apps/`):
+   - `stremio.sh`: Stremio (Flatpak). Το mpv του διαβάζει το
+     `~/.config/mpv/mpv.conf` (VA-API για H.264, ελαφριά απεικόνιση).
+   - `youtube.sh`: youtube.com/tv σε Chrome `--app` με user agent TV.
+   - `browser.sh`: κανονικός Chrome.
+   - `cameras.sh [grid|1|2]`: κάμερες Tapo με mpv (RTSP/tcp, χαμηλή
+     καθυστέρηση, αυτόματη επανασύνδεση). Με μία κάμερα ανοίγει σε πλήρη
+     οθόνη. Esc κλείνει.
+   - Οδηγός Xorg `intel` (SNA) με **TearFree** και έξοδος πάντα
+     **1080p @ 60 Hz** (`launcher/display.sh`): η HD 4000 βγάζει 4K μόνο
+     στα 30 Hz μέσω HDMI.
 
 ## Πλήκτρα
 
@@ -86,6 +102,17 @@ sudo systemctl restart getty@tty1                # ξαναξεκινά όλη �
 
 Για κονσόλα στο Mac mini: **Ctrl+Alt+F2** (login ως `tv`), επιστροφή με
 **Ctrl+Alt+F1**.
+
+### Stremio: μαύρο παράθυρο ή αργεί ~50 s να ανοίξει
+
+Λείπουν τα xdg-desktop-portal ή το `DISPLAY` στο systemd user environment
+(το κάνει το Openbox autostart). Έλεγχος:
+`systemctl --user is-active xdg-desktop-portal xdg-desktop-portal-gtk`.
+
+### Ο ήχος δεν συμφωνεί με την εικόνα (Stremio)
+
+`audio-delay` στο `config/mpv/mpv.conf` (θετικό = καθυστερεί ο ήχος).
+Στην LG TV: εικονίδιο εισόδου «PC» ή Game Optimizer για λιγότερη καθυστέρηση.
 
 ### VA-API
 

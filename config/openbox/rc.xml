@@ -42,6 +42,9 @@
       <maximized>true</maximized>
       <focus>yes</focus>
     </application>
+    <!-- Κάμερες δίπλα-δίπλα: το mpv ορίζει μόνο του θέση/μέγεθος. -->
+    <application title="tvbox-cam-left-*"><maximized>false</maximized></application>
+    <application title="tvbox-cam-right-*"><maximized>false</maximized></application>
     <!-- Το PiP των καμερών (παράθυρο mpv με τίτλο tvbox-pip): μικρό, πάνω δεξιά, πάντα από πάνω. -->
     <application title="tvbox-pip">
       <decor>no</decor>
