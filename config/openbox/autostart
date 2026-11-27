@@ -1,0 +1,13 @@
+# Openbox autostart για tvbox (εγκαθίσταται στο ~/.config/openbox/autostart).
+
+# Χωρίς screensaver/σβήσιμο οθόνης (διπλή ασφάλεια με το xorg.conf.d).
+xset s off s noblank
+
+# Μαύρο φόντο αντί για το γκρι του X.
+xsetroot -solid black
+
+# Ο κέρσορας κρύβεται όταν δεν κινείται.
+unclutter --timeout 2 --jitter 5 --ignore-scrolling &
+
+# Το μενού του tvbox σε Chrome kiosk.
+bash "$HOME/tvbox/launcher/kiosk.sh" &

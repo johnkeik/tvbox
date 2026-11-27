@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<title>tvbox</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0d12; color: #e8eaf0;
+    font-family: "Noto Sans", "DejaVu Sans", sans-serif; overflow: hidden; }
+  #clock { position: fixed; top: 32px; right: 48px; font-size: 48px; font-weight: 300; }
+  main { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+  h1 { font-size: 72px; margin: 0; font-weight: 600; }
+  p { font-size: 28px; margin: 0; opacity: .7; }
+</style>
+</head>
+<body>
+<div id="clock"></div>
+<main>
+  <h1>tvbox — φάση 2 OK</h1>
+  <p>Chrome σε λειτουργία kiosk · Ελληνικά: αβγδ ΑΒΓΔ άέήίόύώ</p>
+</main>
+<script>
+  const el = document.getElementById('clock');
+  const tick = () => el.textContent = new Date().toLocaleTimeString('el-GR', {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+  tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>

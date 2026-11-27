@@ -4,7 +4,7 @@
 κατευθείαν σε μενού πλήρους οθόνης με πλακίδια (Stremio, YouTube, Browser,
 Κάμερες, Cosmote TV, Ρυθμίσεις) και χειρίζεται με βελάκια/Enter/Back.
 
-> Σε εξέλιξη. Ολοκληρωμένες φάσεις: **1 (βάση)**.
+> Σε εξέλιξη. Ολοκληρωμένες φάσεις: **1 (βάση)**, **2 (γραφικά)**.
 
 ## Εγκατάσταση
 
@@ -34,6 +34,19 @@ sudo reboot   # αν το ζητήσει
 1. **Βάση**: hostname `tvbox`, apt `contrib non-free`, locales `el_GR`,
    driver `wl` (broadcom-sta) για το ενσωματωμένο WiFi BCM4331, δίκτυο σε
    NetworkManager, VA-API (i965, HW decode H.264/MPEG-2), PipeWire.
+2. **Γραφικά**: autologin του `tv` στο tty1 → `startx` → Openbox (χωρίς
+   πλαίσια/μενού, κάθε παράθυρο μεγιστοποιημένο) → Chrome kiosk με το μενού
+   (`launcher/kiosk.sh`, ξαναξεκινά αν κλείσει). Google Chrome από το repo
+   της Google, policies στο `/etc/opt/chrome/policies/managed/tvbox.json`.
+   Πληκτρολόγιο US + ελληνικά με **Alt+Shift**. Χωρίς DPMS/screensaver,
+   κρυφός κέρσορας (unclutter).
+
+## Πλήκτρα
+
+| Πλήκτρο      | Ενέργεια                         |
+|--------------|----------------------------------|
+| Alt+Shift    | Εναλλαγή US / ελληνικά           |
+| Alt+Tab      | Εναλλαγή παραθύρων (διάγνωση)    |
 
 ## Αντιμετώπιση προβλημάτων
 
@@ -60,6 +73,19 @@ lsmod | grep -E '^(wl|b43) '   # πρέπει να είναι φορτωμένο
 Μετά από αναβάθμιση kernel το DKMS ξαναχτίζει το `wl` αυτόματα· χρειάζεται
 το `linux-headers-amd64`. Η προειδοποίηση «Unpatched return thunk» στο
 `dmesg` είναι ακίνδυνη σε αυτόν τον επεξεργαστή.
+
+### Μαύρη οθόνη / δεν ανοίγει το μενού
+
+Από SSH:
+
+```sh
+tail -50 ~/.local/share/tvbox/xorg-session.log   # μηνύματα X/Openbox/Chrome
+DISPLAY=:0 scrot -o /tmp/shot.png                # στιγμιότυπο της οθόνης
+sudo systemctl restart getty@tty1                # ξαναξεκινά όλη τη συνεδρία
+```
+
+Για κονσόλα στο Mac mini: **Ctrl+Alt+F2** (login ως `tv`), επιστροφή με
+**Ctrl+Alt+F1**.
 
 ### VA-API
 

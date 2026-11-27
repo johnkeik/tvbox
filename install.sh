@@ -147,6 +147,103 @@ phase_base() {
 }
 
 # --------------------------------------------------------------------------
+# Φάση 2: γραφικά (Xorg + Openbox + autologin + Chrome kiosk)
+# --------------------------------------------------------------------------
+
+# Αντιγράφει αρχείο μόνο αν διαφέρει. Επιστρέφει 0 αν άλλαξε.
+install_file() { # <src> <dst> [mode] [owner]
+  local src=$1 dst=$2 mode=${3:-644} owner=${4:-root}
+  if ! sudo cmp -s "$src" "$dst" 2>/dev/null; then
+    if [[ $owner == root ]]; then
+      sudo install -D -m "$mode" -o root -g root "$src" "$dst"
+    else
+      # Αρχεία του χρήστη: χωρίς sudo, ώστε και οι φάκελοι (π.χ. ~/.config) να είναι δικοί του.
+      install -D -m "$mode" "$src" "$dst"
+    fi
+    echo "  → $dst"
+    return 0
+  fi
+  return 1
+}
+
+phase_graphics_chrome_repo() {
+  log "Google Chrome (επίσημο apt repo)"
+  local key=/etc/apt/keyrings/google-chrome.asc
+  local list=/etc/apt/sources.list.d/google-chrome.list
+  if [[ ! -s $key ]]; then
+    sudo install -d -m 755 /etc/apt/keyrings
+    curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | sudo tee "$key" >/dev/null
+  fi
+  local line="deb [arch=amd64 signed-by=$key] https://dl.google.com/linux/chrome/deb/ stable main"
+  if [[ "$(cat "$list" 2>/dev/null)" != "$line" ]]; then
+    echo "$line" | sudo tee "$list" >/dev/null
+    sudo apt-get update -q
+  fi
+}
+
+phase_graphics_packages() {
+  log "Xorg, Openbox, γραμματοσειρές"
+  apt_install \
+    xserver-xorg-core xserver-xorg-input-libinput xinit x11-xserver-utils \
+    openbox python3-xdg unclutter-xfixes dbus-x11 xdotool wmctrl scrot \
+    fonts-noto-core fonts-noto-color-emoji fonts-dejavu-core \
+    google-chrome-stable
+}
+
+phase_graphics_keyboard() {
+  log "Πληκτρολόγιο US + ελληνικά (Alt+Shift)"
+  local f=/etc/default/keyboard
+  if ! grep -q '^XKBLAYOUT="us,gr"' "$f"; then
+    sudo sed -i 's/^XKBLAYOUT=.*/XKBLAYOUT="us,gr"/; s/^XKBOPTIONS=.*/XKBOPTIONS="grp:alt_shift_toggle"/' "$f"
+    sudo udevadm trigger --subsystem-match=input --action=change || true
+  fi
+}
+
+phase_graphics_session() {
+  log "Autologin + X + Openbox"
+  local home tmp
+  home=$(getent passwd "$TV_USER" | cut -d: -f6)
+  tmp=$(mktemp)
+
+  sed "s/@TV_USER@/$TV_USER/" "$REPO_DIR/config/systemd/getty-autologin.conf" > "$tmp"
+  if install_file "$tmp" /etc/systemd/system/getty@tty1.service.d/autologin.conf; then
+    sudo systemctl daemon-reload
+    REBOOT_NEEDED=1
+  fi
+  rm -f "$tmp"
+
+  install_file "$REPO_DIR/config/xorg/10-tvbox.conf" /etc/X11/xorg.conf.d/10-tvbox.conf || true
+  install_file "$REPO_DIR/config/chrome/tvbox-policies.json" /etc/opt/chrome/policies/managed/tvbox.json || true
+
+  install_file "$REPO_DIR/config/openbox/rc.xml"    "$home/.config/openbox/rc.xml"    644 "$TV_USER" || true
+  install_file "$REPO_DIR/config/openbox/autostart" "$home/.config/openbox/autostart" 644 "$TV_USER" || true
+
+  printf 'exec openbox-session\n' > "$home/.xinitrc"
+
+  # Στο tty1 το login ξεκινά κατευθείαν το X (χωρίς μηνύματα στην οθόνη).
+  local marker='# tvbox: startx στο tty1'
+  if ! grep -qF "$marker" "$home/.bash_profile" 2>/dev/null; then
+    cat >> "$home/.bash_profile" <<EOF
+
+$marker
+[ -f ~/.profile ] && . ~/.profile
+if [ -z "\$DISPLAY" ] && [ "\$(tty)" = /dev/tty1 ]; then
+  exec startx -- -keeptty -nolisten tcp vt1 >"\$HOME/.local/share/tvbox/xorg-session.log" 2>&1
+fi
+EOF
+  fi
+  mkdir -p "$home/.local/share/tvbox"
+  chmod +x "$REPO_DIR/launcher/kiosk.sh"
+}
+
+phase_graphics() {
+  phase_graphics_chrome_repo
+  phase_graphics_packages
+  phase_graphics_keyboard
+  phase_graphics_session
+}
+
+# --------------------------------------------------------------------------
 
 main() {
   if [[ $EUID -eq 0 ]]; then
@@ -154,10 +251,11 @@ main() {
     exit 1
   fi
   local phases=("$@")
-  [[ ${#phases[@]} -eq 0 ]] && phases=(base)
+  [[ ${#phases[@]} -eq 0 ]] && phases=(base graphics)
   for p in "${phases[@]}"; do
     case $p in
       base) phase_base ;;
+      graphics) phase_graphics ;;
       *) echo "Άγνωστη φάση: $p" >&2; exit 1 ;;
     esac
   done
