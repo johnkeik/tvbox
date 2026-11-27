@@ -185,7 +185,8 @@ phase_graphics_packages() {
   log "Xorg, Openbox, γραμματοσειρές"
   apt_install \
     xserver-xorg-core xserver-xorg-input-libinput xinit x11-xserver-utils \
-    openbox python3-xdg unclutter-xfixes dbus-x11 xdotool wmctrl scrot \
+    openbox python3-xdg unclutter-xfixes dbus-x11 xdotool wmctrl scrot x11-utils \
+    xdg-desktop-portal xdg-desktop-portal-gtk at-spi2-core \
     fonts-noto-core fonts-noto-color-emoji fonts-dejavu-core \
     google-chrome-stable
 }
@@ -217,6 +218,7 @@ phase_graphics_session() {
 
   install_file "$REPO_DIR/config/openbox/rc.xml"    "$home/.config/openbox/rc.xml"    644 "$TV_USER" || true
   install_file "$REPO_DIR/config/openbox/autostart" "$home/.config/openbox/autostart" 644 "$TV_USER" || true
+  install_file "$REPO_DIR/config/xdg-desktop-portal/portals.conf" "$home/.config/xdg-desktop-portal/portals.conf" 644 "$TV_USER" || true
 
   printf 'exec openbox-session\n' > "$home/.xinitrc"
 
@@ -244,6 +246,26 @@ phase_graphics() {
 }
 
 # --------------------------------------------------------------------------
+# Φάση 3: εφαρμογές
+# --------------------------------------------------------------------------
+
+phase_apps_stremio() {
+  log "Stremio (Flatpak) + mpv"
+  local home
+  home=$(getent passwd "$TV_USER" | cut -d: -f6)
+  apt_install flatpak mpv
+  sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+  if ! flatpak info com.stremio.Stremio >/dev/null 2>&1; then
+    sudo flatpak install -y --noninteractive flathub com.stremio.Stremio
+  fi
+  install_file "$REPO_DIR/config/mpv/mpv.conf" "$home/.config/mpv/mpv.conf" 644 "$TV_USER" || true
+}
+
+phase_apps() {
+  phase_apps_stremio
+}
+
+# --------------------------------------------------------------------------
 
 main() {
   if [[ $EUID -eq 0 ]]; then
@@ -251,11 +273,12 @@ main() {
     exit 1
   fi
   local phases=("$@")
-  [[ ${#phases[@]} -eq 0 ]] && phases=(base graphics)
+  [[ ${#phases[@]} -eq 0 ]] && phases=(base graphics apps)
   for p in "${phases[@]}"; do
     case $p in
       base) phase_base ;;
       graphics) phase_graphics ;;
+      apps) phase_apps ;;
       *) echo "Άγνωστη φάση: $p" >&2; exit 1 ;;
     esac
   done

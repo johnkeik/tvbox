@@ -1,5 +1,12 @@
 # Openbox autostart για tvbox (εγκαθίσταται στο ~/.config/openbox/autostart).
 
+# Οι εφαρμογές Flatpak (Stremio) χρειάζονται τα xdg-desktop-portal, και αυτά
+# χρειάζονται το DISPLAY. Χωρίς αυτό το WebKit του Stremio μένει μαύρο.
+dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP=openbox
+
+# Έξοδος πάντα 1080p @ 60 Hz (βλ. launcher/display.sh).
+bash "$HOME/tvbox/launcher/display.sh"
+
 # Χωρίς screensaver/σβήσιμο οθόνης (διπλή ασφάλεια με το xorg.conf.d).
 xset s off s noblank
 
