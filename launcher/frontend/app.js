@@ -180,40 +180,89 @@ function weatherIcon(code, day) {
 
 const deg = v => Math.round(v) + '°';
 
+// Μικρά εικονίδια γραμμής για τα widgets (data-icon="...").
+const ICONS = {
+  drop: '<path d="M12 3.5c3 3.6 5.5 6.6 5.5 9.8a5.5 5.5 0 0 1-11 0c0-3.2 2.5-6.2 5.5-9.8z"/>',
+  wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/>',
+  power: '<path d="M12 3v8M7.1 6.1a7.5 7.5 0 1 0 9.8 0"/>',
+  snow: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 6l2.5-1.5M9.5 19.5 12 18l2.5 1.5"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
+  fan: '<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4C11 6 12.5 3 15 3.5s2 4.5-1.4 7.4M13.6 12c4.4-1 7.4.5 6.9 3s-4.5 2-7.4-1.4M12 13.6c1 4.4-.5 7.4-3 6.9s-2-4.5 1.4-7.4M10.4 12C6 13 3 11.5 3.5 9s4.5-2 7.4 1.4"/>',
+  prev: '<path d="M6 5v14M19 5.5 9 12l10 6.5z" fill="currentColor"/>',
+  next: '<path d="M18 5v14M5 5.5 15 12 5 18.5z" fill="currentColor"/>',
+  play: '<path d="M7 4.5v15L19.5 12z" fill="currentColor" stroke="none"/>',
+  pause: '<path d="M7 4.5h3.5v15H7zM13.5 4.5H17v15h-3.5z" fill="currentColor" stroke="none"/>',
+  film: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>',
+  moon: '<path d="M19 14.6A7.4 7.4 0 0 1 9.4 5a7.4 7.4 0 1 0 9.6 9.6z"/>',
+  sunrise: '<path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 4v4M9.5 6 12 3.5 14.5 6M4.6 11.4l1.5 1.1M19.4 11.4l-1.5 1.1"/>',
+  sunset: '<path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 3.5v4.5M9.5 5.5 12 8l2.5-2.5M4.6 11.4l1.5 1.1M19.4 11.4l-1.5 1.1"/>',
+  away: '<path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"/><path d="M10 19v-4.5h4V19"/>',
+};
+const svgIcon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
+function paintIcons(root = document) {
+  for (const el of $$('[data-icon]', root)) {
+    if (el.firstElementChild?.tagName === 'svg') continue;
+    el.insertAdjacentHTML('afterbegin', svgIcon(el.dataset.icon));
+  }
+}
+paintIcons();
+
+function greet() {
+  const h = now().getHours();
+  $('#greet').textContent = h < 5 ? 'Καληνύχτα' : h < 12 ? 'Καλημέρα' : h < 18 ? 'Καλό απόγευμα' : 'Καλησπέρα';
+}
+greet();
+setInterval(greet, 60000);
+
 function renderWeather(w) {
   const c = w.current;
-  $('#w-place').textContent = w.place || 'Θεσσαλονίκη';
   $('#w-icon').innerHTML = weatherIcon(c.weather_code, c.is_day);
   $('#w-temp').textContent = deg(c.temperature_2m);
-  $('#w-desc').textContent = WMO[c.weather_code] || '';
-  const facts = [`Αισθητή ${deg(c.apparent_temperature)}`,
-                 `↑${deg(w.daily.temperature_2m_max[0])} ↓${deg(w.daily.temperature_2m_min[0])}`,
-                 `Άνεμος ${Math.round(c.wind_speed_10m)} km/h`];
-  $('#w-facts').innerHTML = '';
-  for (const f of facts) {
-    const s = document.createElement('span');
-    s.textContent = f;
-    $('#w-facts').appendChild(s);
-  }
-  // Οι επόμενες ώρες, ανά τρεις.
-  const h = w.hourly;
-  const nowHour = c.time.slice(0, 13);
-  let i = h.time.findIndex(t => t.slice(0, 13) === nowHour);
-  if (i < 0) i = 0;
-  const list = $('#w-hours');
-  list.innerHTML = '';
-  for (let j = i + 3; j < h.time.length && list.children.length < 5; j += 3) {
+  $('#w-desc').textContent = `${WMO[c.weather_code] || ''}, ${w.place || 'Θεσσαλονίκη'}`;
+  $('#w-hum').textContent = c.relative_humidity_2m + '%';
+  $('#w-wind').textContent = Math.round(c.wind_speed_10m) + ' km/h';
+  const d = w.daily;
+  const days = $('#w-days');
+  days.innerHTML = '';
+  for (let i = 0; i < Math.min(4, d.time.length); i++) {
+    const name = i === 0 ? 'Σήμερα'
+      : new Date(d.time[i] + 'T12:00').toLocaleDateString('el-GR', { weekday: 'short' });
     const li = document.createElement('li');
-    const p = h.precipitation_probability[j];
-    li.innerHTML = `<span class="h">${h.time[j].slice(11, 16)}</span>${weatherIcon(h.weather_code[j], h.is_day[j])}
-      <span class="t">${deg(h.temperature_2m[j])}</span><span class="p">${p >= 30 ? p + '%' : ''}</span>`;
-    list.appendChild(li);
+    li.innerHTML = `<span class="d">${name}</span>${weatherIcon(d.weather_code[i], 1)}
+      <span class="t"><b>${deg(d.temperature_2m_max[i])}</b> ${deg(d.temperature_2m_min[i])}</span>`;
+    days.appendChild(li);
   }
-  $('#weather').hidden = false;
+  const hm = t => t.slice(11, 16);
+  $('#sun-times').innerHTML =
+    `<span>${svgIcon('sunrise')}Ανατολή <b>${hm(d.sunrise[0])}</b></span>` +
+    `<span>${svgIcon('sunset')}Δύση <b>${hm(d.sunset[0])}</b></span>`;
 
   if (!params.has('cloud')) sky.cloud = c.cloud_cover;
   sky.wet = ['rain', 'drizzle', 'storm', 'snow'].includes(wmoKind(c.weather_code));
   paintSky();
+}
+
+// ---------------------------------------------------------------- dummy widgets
+// Κλιματιστικό, μουσική, σκηνές: μόνο οπτικά προς το παρόν.
+const ac = { temp: 22, min: 16, max: 30 };
+function renderAC() {
+  const f = (ac.temp - ac.min) / (ac.max - ac.min);
+  $('#ac-temp').textContent = ac.temp;
+  $('#ac-level').style.strokeDasharray = `${(f * 100).toFixed(1)} 100`;
+  const k = $('#ac-knob');
+  k.setAttribute('cx', (100 - 80 * Math.cos(Math.PI * f)).toFixed(1));
+  k.setAttribute('cy', (110 - 80 * Math.sin(Math.PI * f)).toFixed(1));
+}
+renderAC();
+function acStep(d) {
+  ac.temp = Math.min(ac.max, Math.max(ac.min, ac.temp + d));
+  renderAC();
+}
+function toggleMusic() {
+  const play = $('#music .play');
+  const playing = play.dataset.icon === 'play';
+  play.dataset.icon = playing ? 'pause' : 'play';
+  play.innerHTML = svgIcon(play.dataset.icon);
 }
 
 async function loadWeather() {
@@ -329,7 +378,7 @@ async function initCam() {
     cam.count = s.cameras || 0;
   } catch { cam.count = 0; }
   $('#cam').hidden = !cam.count;
-  $('#cam-name').textContent = cam.count > 1 ? 'Κάμερα ' + cam.n : 'Κάμερα';
+  $('#cam-name').textContent = 'Κάμερα ' + cam.n;
   cam.sync();
 }
 setInterval(() => cam.sync(), 2000);
@@ -350,6 +399,11 @@ function focus(el) {
   if (focused) focused.classList.remove('focused');
   focused = el;
   el.classList.add('focused');
+  $$('.tile.near').forEach(t => t.classList.remove('near'));
+  if (el.classList.contains('tile')) {
+    el.previousElementSibling?.classList.add('near');
+    el.nextElementSibling?.classList.add('near');
+  }
   if (el.tagName === 'INPUT') el.focus(); else document.activeElement?.blur?.();
   el.scrollIntoView({ block: 'nearest' });
   const v = $('.view.active');
@@ -525,9 +579,15 @@ function activate(el) {
   if (d && el.dataset.answer) return dialogDone?.(el.dataset.answer);
   if (d && el.tagName === 'INPUT') return dialogDone?.('yes');
   if (el.classList.contains('tile') || el.id === 'cam') return launch(el);
+  if (el.dataset.scene !== undefined) {
+    $$('[data-scene]').forEach(x => x.classList.toggle('active', x === el));
+    return;
+  }
   if (el.dataset.ssid !== undefined) return connectWifi(el);
   switch (el.dataset.action) {
     case 'volume': return api('volume', { mute: 'toggle' }).then(renderVolume);
+    case 'ac': return $('#ac').classList.toggle('on');
+    case 'music': return toggleMusic();
     case 'wifi': return openWifi();
     case 'remote': return toast('Άνοιξε στο κινητό: ' + $('#remote-url').textContent, 6000);
     case 'reboot': case 'poweroff': return power(el.dataset.action);
@@ -546,11 +606,12 @@ document.addEventListener('keydown', e => {
   const k = e.key;
   if (inInput && !['ArrowUp', 'ArrowDown', 'Enter', 'Escape'].includes(k)) return;
   const onVolume = focused?.dataset.action === 'volume';
+  const onAC = focused?.id === 'ac';
   switch (k) {
     case 'ArrowUp': move('up'); break;
     case 'ArrowDown': move('down'); break;
-    case 'ArrowLeft': onVolume ? volume(-5) : move('left'); break;
-    case 'ArrowRight': onVolume ? volume(5) : move('right'); break;
+    case 'ArrowLeft': onVolume ? volume(-5) : onAC ? acStep(-1) : move('left'); break;
+    case 'ArrowRight': onVolume ? volume(5) : onAC ? acStep(1) : move('right'); break;
     case 'Enter': case ' ': activate(focused); break;
     case 'Escape': case 'Backspace': case 'BrowserBack': back(); break;
     default: return;

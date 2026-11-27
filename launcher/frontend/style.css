@@ -20,6 +20,19 @@
                  U+2000-206F, U+20AC, U+2122, U+2190-2199, U+2212, U+2215;
 }
 
+@font-face {
+  font-family: "Advent Pro";
+  src: url(fonts/advent-greek.woff2) format("woff2");
+  font-weight: 100 900; font-stretch: 75% 125%;
+  unicode-range: U+0370-03FF, U+1F00-1FFF;
+}
+@font-face {
+  font-family: "Advent Pro";
+  src: url(fonts/advent-latin.woff2) format("woff2");
+  font-weight: 100 900; font-stretch: 75% 125%;
+  unicode-range: U+0000-00FF, U+2000-206F, U+2190-2199, U+2212;
+}
+
 :root {
   /* Σταθερή παλέτα (το νερό και το κείμενο). Ο ουρανός είναι δυναμικός. */
   --gulf: #0d1a2b;        /* βαθύ νερό, βάση */
@@ -47,7 +60,10 @@
   --glint: .25;
 
   --gutter: 7vh;
-  --horizon: 50vh;
+  --horizon: 66vh;
+  --ice: #8fe3ff;          /* εστίαση, ενεργές καταστάσεις */
+  --violet: #a98bff;
+  --display: "Advent Pro", "Commissioner", sans-serif;
   --ease-out: cubic-bezier(.2, .8, .2, 1);
   --spring: cubic-bezier(.3, 1.4, .5, 1);
 }
@@ -97,7 +113,7 @@ html, body {
 }
 .glint {
   position: absolute; top: .6vh; left: var(--sun-x); width: 44vh; height: 12vh;
-  transform: translateX(-50%); opacity: var(--glint);
+  transform: translateX(-50%); opacity: calc(var(--glint) * .6);
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
           mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
 }
@@ -134,79 +150,97 @@ body.home #corner { opacity: 0; }
 h1 { font-size: 5vh; font-weight: 500; margin: 0 0 4vh; letter-spacing: -.01em; }
 
 /* ------------------------------------------------------------------ αρχική */
+/* Πλέγμα widgets πάνω από τον ουρανό, dock με τις εφαρμογές κάτω στο κέντρο.
+   Οι κάρτες είναι ημιδιάφανες (χωρίς backdrop-filter: ακριβό για την HD 4000),
+   ώστε ο ουρανός και ο Όλυμπος να φαίνονται από μέσα τους σαν από γυαλί. */
 #view-home { padding: 0; }
-.ambient {
-  position: absolute; left: var(--gutter); right: var(--gutter); top: 5.5vh;
-  display: flex; justify-content: space-between; align-items: flex-start;
+.board {
+  position: absolute; left: 5vh; right: 5vh; top: 5vh; height: 76vh;
+  display: grid; gap: 2.4vh;
+  grid-template-columns: 46vh 1fr 44vh;
+  grid-template-rows: 40vh 1fr;
 }
+.now    { grid-area: 1 / 1; }
+.cam    { grid-area: 1 / 2; }
+.weather{ grid-area: 1 / 3; }
+.ac     { grid-area: 2 / 1; }
+.music  { grid-area: 2 / 2; }
+.scenes { grid-area: 2 / 3; }
+
+.card {
+  position: relative; overflow: hidden; border-radius: 3vh; padding: 2.8vh 3vh;
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(170, 205, 255, .14), transparent 60%),
+    linear-gradient(160deg, rgba(40, 60, 92, .58), rgba(10, 18, 32, .74));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(200,225,255,.09),
+              0 2vh 6vh rgba(0, 0, 0, .28);
+  transition: transform .32s var(--spring), box-shadow .3s var(--ease-out);
+}
+.card.focused, .scene.focused {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 0 0 .4vh var(--ice),
+              0 0 5vh rgba(143, 227, 255, .3), 0 2vh 6vh rgba(0,0,0,.35);
+}
+.card.focusable.focused { transform: scale(1.012); }
+.card-head { display: flex; align-items: center; gap: 1.6vh; }
+.card-head .title, .track .title { font-size: 2.8vh; font-weight: 600; }
+.card-head .sub, .track .sub { font-size: 2.1vh; color: var(--haze); margin-top: .2vh; }
+.card-hint {
+  position: absolute; top: 3vh; right: 3vh; font-size: 1.9vh; color: var(--haze);
+  opacity: 0; transform: translateY(-.6vh); transition: opacity .25s, transform .3s var(--ease-out);
+}
+.card-hint b, .cam-hint b { color: var(--mist); font-weight: 600; }
+.card.focused .card-hint { opacity: 1; transform: none; }
+.ac .card-hint { right: 9vh; }
+[data-icon] svg { display: block; width: 100%; height: 100%; }
+
+/* ---- ρολόι */
+.now { padding: 1vh 0 0 1vh; display: flex; flex-direction: column; }
+.greet { font-size: 3vh; font-weight: 500; color: var(--haze); }
 .clock.big {
-  font-size: 17vh; font-weight: 200; line-height: .9; letter-spacing: -.035em;
-  font-variant-numeric: tabular-nums;
+  font-family: var(--display); font-size: 21vh; font-weight: 200; line-height: .95;
+  letter-spacing: -.01em; font-variant-numeric: tabular-nums; margin: .6vh 0 0 -.6vh;
+  text-shadow: 0 0 6vh rgba(143, 227, 255, .25);
 }
-.date { font-size: 3vh; font-weight: 400; color: var(--haze); margin-top: 1.6vh; padding-left: .8vh; }
+.date { font-size: 3vh; font-weight: 400; margin-top: .6vh; }
 .date::first-letter { text-transform: uppercase; }
+.sun-times { display: flex; gap: 1.2vh; margin-top: auto; }
+.sun-times span {
+  display: inline-flex; align-items: center; gap: .8vh; font-size: 2.1vh; color: var(--haze);
+  padding: .8vh 1.6vh .8vh 1.2vh; border-radius: 99vh; background: rgba(10, 18, 32, .38);
+  box-shadow: inset 0 0 0 1px rgba(200,225,255,.1);
+}
+.sun-times svg { width: 2.4vh; height: 2.4vh; color: #ffcf87; }
+.sun-times b { color: var(--mist); font-weight: 500; font-variant-numeric: tabular-nums; }
 
-/* καιρός: ο αριθμός «καθρεφτίζει» το ρολόι απέναντι */
-.weather { text-align: right; padding-top: 1vh; }
-.w-place { font-size: 2.6vh; color: var(--haze); font-weight: 500; }
-.w-main { display: flex; align-items: center; justify-content: flex-end; gap: 2vh; margin-top: .4vh; }
-.w-icon svg { width: 7vh; height: 7vh; display: block; }
-.w-temp { font-size: 10vh; font-weight: 200; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.w-desc { font-size: 3vh; font-weight: 500; margin-top: .2vh; }
-.w-facts { font-size: 2.3vh; color: var(--haze); margin-top: .8vh; display: flex; gap: 2.4vh; justify-content: flex-end; }
-.w-hours {
-  list-style: none; margin: 2.4vh 0 0; padding: 1.8vh 0 0;
-  display: flex; gap: 3.4vh; justify-content: flex-end;
-  border-top: 1px solid rgba(237, 241, 246, .14);
+/* ---- καιρός */
+.weather { display: flex; flex-direction: column; }
+.w-head { display: flex; align-items: center; gap: 2vh; }
+.w-icon { width: 9vh; height: 9vh; flex: none; }
+.w-temp { font-family: var(--display); font-size: 9vh; font-weight: 300; line-height: .9; font-variant-numeric: tabular-nums; }
+.w-desc { font-size: 2.3vh; color: var(--haze); margin-top: .4vh; }
+.w-facts { display: flex; gap: 2.4vh; margin-top: 2.6vh; }
+.fact { flex: 1; display: flex; align-items: center; gap: 1.2vh; }
+.fact .fi {
+  width: 5vh; height: 5vh; padding: 1.2vh; border-radius: 1.4vh; flex: none;
+  background: rgba(10, 18, 32, .45); box-shadow: inset 0 0 0 1px rgba(200,225,255,.1); color: var(--ice);
 }
-.w-hours li { display: flex; flex-direction: column; align-items: center; gap: .5vh; min-width: 5.6vh; }
-.w-hours .h { font-size: 2vh; color: var(--haze); font-variant-numeric: tabular-nums; }
-.w-hours svg { width: 3.6vh; height: 3.6vh; }
-.w-hours .t { font-size: 2.4vh; font-weight: 500; font-variant-numeric: tabular-nums; }
-.w-hours .p { font-size: 1.7vh; color: #8fc4ff; height: 1.8vh; }
+.fact b { display: block; font-size: 2.6vh; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fact small { display: block; font-size: 1.8vh; color: var(--haze); }
+.w-days {
+  list-style: none; margin: auto 0 0; padding: 2vh 0 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1vh;
+  border-top: 1px solid rgba(200, 225, 255, .12);
+}
+.w-days li {
+  display: flex; flex-direction: column; align-items: center; gap: .6vh; padding: 1.2vh 0; border-radius: 1.6vh;
+}
+.w-days li:first-child { background: rgba(200, 225, 255, .1); }
+.w-days .d { font-size: 2.1vh; font-weight: 600; }
+.w-days svg { width: 4vh; height: 4vh; }
+.w-days .t { font-size: 1.9vh; color: var(--haze); font-variant-numeric: tabular-nums; }
+.w-days .t b { color: var(--mist); font-weight: 600; }
 
-/* ράφι: κάμερα + πλακίδια, πάνω στο νερό */
-.shelf {
-  position: absolute; left: var(--gutter); right: var(--gutter); top: 55vh; bottom: 6.5vh;
-  display: flex; gap: 3vh;
-}
-.tiles {
-  flex: 1; display: grid; gap: 2.6vh;
-  grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr;
-}
-
-.tile {
-  position: relative; border-radius: 2vh; overflow: hidden;
-  background: var(--panel); box-shadow: inset 0 0 0 1px var(--panel-edge);
-  padding: 2.4vh 2.6vh;
-  display: flex; flex-direction: column; justify-content: space-between;
-  transition: transform .32s var(--spring), background-color .22s, box-shadow .32s var(--ease-out);
-}
-.tile::before {         /* χρώμα της εφαρμογής, κρυμμένο μέχρι την εστίαση */
-  content: ""; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(150deg, rgba(255,255,255,.16), transparent 55%), var(--c);
-  opacity: 0; transition: opacity .22s;
-}
-.tile { isolation: isolate; }
-.tile img { width: 6vh; height: 6vh; opacity: .7; transition: opacity .22s, transform .32s var(--spring); }
-.tile span { font-size: 2.8vh; font-weight: 500; color: var(--mist); }
-
-.focusable { outline: none; }
-.tile.focused {
-  transform: translateY(-.8vh) scale(1.045);
-  box-shadow: 0 0 0 .45vh var(--mist), 0 3vh 6vh -1vh color-mix(in srgb, var(--c) 60%, transparent);
-}
-.tile.focused::before { opacity: 1; }
-.tile.focused img { opacity: 1; transform: scale(1.08); }
-.tile.focused span { font-weight: 600; }
-
-/* ------------------------------------------------------------------ κάμερα */
-.cam {
-  position: relative; height: 100%; aspect-ratio: 16 / 9; flex: none;
-  border-radius: 2.4vh; overflow: hidden; background: #050a12;
-  box-shadow: inset 0 0 0 1px var(--panel-edge), 0 2vh 5vh rgba(0,0,0,.35);
-  transition: transform .32s var(--spring), box-shadow .32s var(--ease-out);
-}
+/* ---- κάμερα */
+.cam { padding: 0; background: #050a12; }
 .cam[hidden] { display: none; }
 .cam canvas {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
@@ -215,19 +249,14 @@ h1 { font-size: 5vh; font-weight: 500; margin: 0 0 4vh; letter-spacing: -.01em; 
 .cam.playing canvas { opacity: 1; }
 .cam-state {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  font-size: 2.6vh; color: var(--haze); text-align: center; padding: 0 6vh;
-  transition: opacity .3s;
+  font-size: 2.4vh; color: var(--haze); text-align: center; padding: 0 6vh; transition: opacity .3s;
 }
 .cam.playing .cam-state { opacity: 0; }
-.cam-bar {
-  position: absolute; inset: auto 0 0 0; padding: 7vh 2.6vh 2.2vh;
-  display: flex; align-items: center; gap: 1.8vh; font-size: 2.4vh;
-  background: linear-gradient(to top, rgba(4,8,15,.82), rgba(4,8,15,0));
-}
-.live {
-  display: inline-flex; align-items: center; gap: 1vh; font-weight: 600;
-  padding: .5vh 1.4vh .5vh 1.1vh; border-radius: 99vh;
-  background: rgba(255, 91, 79, .16); color: #ffd9d5;
+.cam-top { position: absolute; inset: 2.4vh 2.4vh auto; display: flex; justify-content: space-between; }
+.pill {
+  display: inline-flex; align-items: center; gap: 1vh; font-size: 2.1vh; font-weight: 500;
+  padding: .8vh 1.8vh; border-radius: 99vh; background: rgba(8, 14, 26, .62);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
 }
 .live i { width: 1.1vh; height: 1.1vh; border-radius: 50%; background: var(--live); position: relative; }
 .cam.playing .live i::after {
@@ -235,15 +264,112 @@ h1 { font-size: 5vh; font-weight: 500; margin: 0 0 4vh; letter-spacing: -.01em; 
   animation: pulse 2.2s ease-out infinite;
 }
 @keyframes pulse { from { transform: scale(1); opacity: .7; } to { transform: scale(3.2); opacity: 0; } }
-.cam:not(.playing) .live { background: rgba(255,255,255,.08); color: var(--haze); }
 .cam:not(.playing) .live i { background: var(--haze); }
-.cam-name { font-weight: 500; }
 .cam-hint {
-  margin-left: auto; color: var(--haze); font-size: 2.1vh;
-  opacity: 0; transform: translateX(1vh); transition: opacity .25s, transform .3s var(--ease-out);
+  position: absolute; left: 50%; bottom: 2.4vh; transform: translate(-50%, 1vh);
+  font-size: 2vh; color: var(--haze); padding: .8vh 1.8vh; border-radius: 99vh; background: rgba(8,14,26,.62);
+  opacity: 0; transition: opacity .25s, transform .3s var(--ease-out);
 }
-.cam.focused { transform: scale(1.015); box-shadow: 0 0 0 .45vh var(--mist), 0 3vh 7vh rgba(0,0,0,.5); }
-.cam.focused .cam-hint { opacity: 1; transform: none; }
+.cam.focused .cam-hint { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---- κλιματιστικό */
+.ac { display: flex; flex-direction: column; }
+.led { width: 2.2vh; height: 2.2vh; border-radius: 50%; background: #5d6878; flex: none; transition: background .3s, box-shadow .3s; }
+.ac.on .led { background: #5fe3a1; box-shadow: 0 0 0 .5vh rgba(95, 227, 161, .18), 0 0 2vh rgba(95, 227, 161, .6); }
+.power { width: 4vh; height: 4vh; margin-left: auto; color: var(--haze); transition: color .3s; }
+.ac.on .power { color: var(--mist); }
+.dial { position: relative; width: 25vh; height: 14vh; margin: .6vh auto 0; }
+.dial svg { width: 100%; height: 100%; overflow: visible; }
+.dial .track { fill: none; stroke: rgba(200,225,255,.14); stroke-width: 7; stroke-linecap: round; }
+.dial .ticks { fill: none; stroke: rgba(200,225,255,.3); stroke-width: 4; stroke-dasharray: .8 4.6; }
+.dial .level {
+  fill: none; stroke: url(#ac-grad); stroke-width: 7; stroke-linecap: round;
+  stroke-dasharray: 50 100; transition: stroke-dasharray .35s var(--ease-out), opacity .3s;
+}
+.dial .knob { fill: #fff; stroke: var(--violet); stroke-width: 4; transition: cx .35s var(--ease-out), cy .35s var(--ease-out); }
+.dial-value {
+  position: absolute; left: 0; right: 0; bottom: -.6vh; text-align: center;
+  font-family: var(--display); font-size: 7.4vh; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.dial-value sup { font-size: .5em; vertical-align: .7em; margin-left: .1em; }
+.ac:not(.on) .dial .level, .ac:not(.on) .dial .knob { opacity: .25; }
+.ac:not(.on) .dial-value { color: var(--haze); }
+.ac-modes { display: flex; justify-content: space-around; margin-top: auto; }
+.mode {
+  display: flex; flex-direction: column; align-items: center; gap: .6vh; font-size: 1.9vh; color: var(--haze);
+}
+.mode svg { width: 3.2vh; height: 3.2vh; }
+.mode.active { color: var(--ice); }
+
+/* ---- μουσική */
+.music { display: flex; gap: 3vh; align-items: stretch; }
+.art {
+  height: 100%; aspect-ratio: 1; flex: none; border-radius: 2.2vh; position: relative; overflow: hidden;
+  background: conic-gradient(from 210deg at 30% 70%, #3b2a7a, #1d4f8a, #1e7a86, #5a3a8f, #3b2a7a);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
+}
+.disc {
+  position: absolute; inset: 22%; border-radius: 50%;
+  background: repeating-radial-gradient(circle, rgba(0,0,0,.55) 0 .35vh, rgba(20,20,30,.6) .35vh .7vh);
+  box-shadow: 0 1vh 3vh rgba(0,0,0,.4);
+}
+.disc::after { content: ""; position: absolute; inset: 38%; border-radius: 50%; background: var(--ice); opacity: .85; }
+.track { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: .6vh 0; }
+.track .src { font-size: 1.9vh; color: var(--ice); font-weight: 500; }
+.track .title { margin-top: .8vh; font-size: 3.2vh; }
+.progress { height: .6vh; border-radius: 1vh; background: rgba(200,225,255,.14); margin-top: auto; overflow: hidden; }
+.progress i { display: block; width: 0; height: 100%; background: var(--mist); }
+.controls { display: flex; align-items: center; justify-content: center; gap: 4vh; margin-top: 2vh; }
+.controls span { width: 3.4vh; height: 3.4vh; color: var(--haze); }
+.controls .play {
+  width: 7vh; height: 7vh; padding: 2vh; border-radius: 50%; color: var(--gulf); background: var(--mist);
+}
+
+/* ---- σκηνές */
+.scenes { display: flex; flex-direction: column; }
+.scene-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vh; margin-top: 2vh; }
+.scene {
+  display: flex; align-items: center; gap: 1.2vh; padding: 0 1.6vh; border-radius: 1.8vh;
+  font-size: 2.1vh; font-weight: 500; color: var(--haze);
+  background: rgba(10, 18, 32, .42); box-shadow: inset 0 0 0 1px rgba(200,225,255,.1);
+  transition: background-color .2s, color .2s, box-shadow .25s, transform .3s var(--spring);
+}
+.scene svg { width: 3vh; height: 3vh; flex: none; }
+.scene.active { color: var(--mist); background: rgba(143, 227, 255, .16); }
+.scene.active svg { color: var(--ice); }
+.scene.focused { transform: scale(1.04); color: var(--mist); }
+
+/* ---- dock */
+.dock {
+  position: absolute; left: 50%; bottom: 3vh; transform: translateX(-50%);
+  display: flex; align-items: flex-end; gap: 1.8vh; padding: 1.5vh 2vh;
+  border-radius: 3.4vh;
+  background: linear-gradient(180deg, rgba(60, 84, 120, .42), rgba(12, 20, 36, .66));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(200,225,255,.1), 0 2vh 6vh rgba(0,0,0,.35);
+}
+.tile {
+  position: relative; width: 8.6vh; height: 8.6vh; border-radius: 2.4vh; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(150deg, rgba(255,255,255,.28), rgba(255,255,255,0) 55%), var(--c);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), 0 .8vh 2vh rgba(0,0,0,.3);
+  transform-origin: 50% 100%;
+  transition: transform .34s var(--spring), margin .34s var(--spring), box-shadow .3s var(--ease-out);
+}
+.tile img { width: 4.8vh; height: 4.8vh; }
+.tile span {           /* ετικέτα πάνω από το εικονίδιο, μόνο στην εστίαση */
+  position: absolute; bottom: calc(100% + 1.6vh); left: 50%; transform: translate(-50%, .8vh);
+  white-space: nowrap; font-size: 1.9vh; font-weight: 600; padding: .6vh 1.6vh; border-radius: 99vh;
+  background: rgba(8, 14, 26, .85); box-shadow: inset 0 0 0 1px rgba(200,225,255,.14);
+  opacity: 0; transition: opacity .2s, transform .3s var(--ease-out); pointer-events: none;
+}
+.focusable { outline: none; }
+.tile.near { transform: translateY(-.5vh) scale(1.1); margin: 0 .5vh; }
+.tile.focused {
+  transform: translateY(-1.4vh) scale(1.3); z-index: 1; margin: 0 1.4vh;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.2), 0 0 0 .3vh var(--ice), 0 1.6vh 3.6vh rgba(0,0,0,.45),
+              0 0 4vh color-mix(in srgb, var(--c) 70%, transparent);
+}
+.tile.focused span { opacity: 1; transform: translate(-50%, 0) scale(.77); }
 
 /* ------------------------------------------------------------------ λίστες */
 .list { max-width: 110vh; display: flex; flex-direction: column; gap: 1.4vh; }
@@ -308,10 +434,10 @@ h1 { font-size: 5vh; font-weight: 500; margin: 0 0 4vh; letter-spacing: -.01em; 
 /* ------------------------------------------------------------------ εκκίνηση */
 /* Μία στιγμή κίνησης: ο ουρανός «ανάβει» και μετά εμφανίζεται το ράφι. */
 body.booting #sky { opacity: 0; }
-body.booting .ambient, body.booting .shelf { opacity: 0; transform: translateY(1.5vh); }
+body.booting .board, body.booting .dock { opacity: 0; translate: 0 1.5vh; }
 #sky { transition: opacity 1.4s ease; }
-.ambient, .shelf { transition: opacity .9s var(--ease-out) .5s, transform 1.1s var(--ease-out) .5s; }
-.shelf { transition-delay: .75s; }
+.board, .dock { transition: opacity .9s var(--ease-out) .5s, translate 1.1s var(--ease-out) .5s, transform .34s var(--spring); }
+.dock { transition-delay: .8s; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

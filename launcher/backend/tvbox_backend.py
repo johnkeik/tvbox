@@ -461,7 +461,7 @@ class Weather:
     def url(self):
         q = {
             "latitude": WEATHER_PLACE["lat"], "longitude": WEATHER_PLACE["lon"],
-            "timezone": "Europe/Athens", "forecast_days": 2, "wind_speed_unit": "kmh",
+            "timezone": "Europe/Athens", "forecast_days": 5, "wind_speed_unit": "kmh",
             "current": "temperature_2m,apparent_temperature,relative_humidity_2m,"
                        "weather_code,cloud_cover,wind_speed_10m,is_day",
             "hourly": "temperature_2m,weather_code,precipitation_probability,is_day",

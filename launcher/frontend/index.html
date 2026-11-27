@@ -25,35 +25,98 @@
 
 <main>
   <section class="view active" id="view-home">
-    <div class="ambient">
+    <div class="board">
+
+      <!-- ρολόι: δεν είναι κάρτα, «αιωρείται» πάνω στον ουρανό -->
       <div class="now">
+        <div class="greet" id="greet"></div>
         <div class="clock big" data-clock></div>
         <div class="date" data-date></div>
+        <div class="sun-times" id="sun-times"></div>
       </div>
-      <div class="weather" id="weather" hidden>
-        <div class="w-place" id="w-place"></div>
-        <div class="w-main">
-          <span class="w-icon" id="w-icon"></span>
-          <span class="w-temp" id="w-temp"></span>
+
+      <div class="card cam focusable" id="cam" hidden>
+        <canvas id="cam-canvas" width="640" height="360"></canvas>
+        <div class="cam-state" id="cam-state">Σύνδεση με την κάμερα…</div>
+        <div class="cam-top">
+          <span class="pill" id="cam-name">Κάμερα</span>
+          <span class="pill live"><i></i>Ζωντανά</span>
         </div>
-        <div class="w-desc" id="w-desc"></div>
-        <div class="w-facts" id="w-facts"></div>
-        <ol class="w-hours" id="w-hours"></ol>
+        <div class="cam-hint"><b>Enter</b> για πλήρη οθόνη</div>
+      </div>
+
+      <div class="card weather" id="weather">
+        <div class="w-head">
+          <span class="w-icon" id="w-icon"></span>
+          <div>
+            <div class="w-temp" id="w-temp">–</div>
+            <div class="w-desc" id="w-desc">Θεσσαλονίκη</div>
+          </div>
+        </div>
+        <div class="w-facts">
+          <div class="fact"><span class="fi" data-icon="drop"></span><div><b id="w-hum">–</b><small>Υγρασία</small></div></div>
+          <div class="fact"><span class="fi" data-icon="wind"></span><div><b id="w-wind">–</b><small>Άνεμος</small></div></div>
+        </div>
+        <ol class="w-days" id="w-days"></ol>
+      </div>
+
+      <!-- Κλιματιστικό: μόνο οπτικά προς το παρόν (←/→ θερμοκρασία, Enter on/off) -->
+      <div class="card ac focusable on" id="ac" data-action="ac">
+        <div class="card-head">
+          <span class="led"></span>
+          <div><div class="title">Κλιματιστικό</div><div class="sub">Σαλόνι</div></div>
+          <span class="power" data-icon="power"></span>
+        </div>
+        <div class="dial">
+          <svg viewBox="0 0 200 120">
+            <defs>
+              <linearGradient id="ac-grad" x1="0" x2="1">
+                <stop offset="0" stop-color="#7fe0ff"/><stop offset="1" stop-color="#a98bff"/>
+              </linearGradient>
+            </defs>
+            <path class="track" d="M20 110A80 80 0 0 1 180 110"/>
+            <path class="ticks" d="M32 110A68 68 0 0 1 168 110"/>
+            <path class="level" id="ac-level" d="M20 110A80 80 0 0 1 180 110" pathLength="100"/>
+            <circle class="knob" id="ac-knob" r="7" cx="20" cy="110"/>
+          </svg>
+          <div class="dial-value"><span id="ac-temp">22</span><sup>°</sup></div>
+        </div>
+        <div class="ac-modes">
+          <span class="mode active" data-icon="snow">Ψύξη</span>
+          <span class="mode" data-icon="sun">Θέρμανση</span>
+          <span class="mode" data-icon="fan">Ανεμιστήρας</span>
+        </div>
+        <div class="card-hint"><b>←/→</b> θερμοκρασία</div>
+      </div>
+
+      <!-- Μουσική (Spotify): μόνο οπτικά προς το παρόν -->
+      <div class="card music focusable" id="music" data-action="music">
+        <div class="art"><div class="disc"></div></div>
+        <div class="track">
+          <div class="src">Spotify</div>
+          <div class="title">Δεν παίζει τίποτα</div>
+          <div class="sub">Σαλόνι</div>
+          <div class="progress"><i></i></div>
+          <div class="controls">
+            <span data-icon="prev"></span><span class="play" data-icon="play"></span><span data-icon="next"></span>
+          </div>
+        </div>
+        <div class="card-hint"><b>Enter</b> αναπαραγωγή</div>
+      </div>
+
+      <!-- Σκηνές: μόνο οπτικά -->
+      <div class="card scenes" id="scenes">
+        <div class="card-head"><div><div class="title">Σκηνές</div><div class="sub">Όλο το σπίτι</div></div></div>
+        <div class="scene-grid">
+          <div class="scene focusable active" data-scene data-icon="film">Ταινία</div>
+          <div class="scene focusable" data-scene data-icon="moon">Νύχτα</div>
+          <div class="scene focusable" data-scene data-icon="sunrise">Πρωί</div>
+          <div class="scene focusable" data-scene data-icon="away">Εκτός σπιτιού</div>
+        </div>
       </div>
     </div>
 
-    <div class="shelf" id="shelf">
-      <div class="cam focusable" id="cam" hidden>
-        <canvas id="cam-canvas" width="640" height="360"></canvas>
-        <div class="cam-state" id="cam-state">Σύνδεση με την κάμερα…</div>
-        <div class="cam-bar">
-          <span class="live"><i></i>Ζωντανά</span>
-          <span class="cam-name" id="cam-name">Κάμερα</span>
-          <span class="cam-hint">Enter για πλήρη οθόνη</span>
-        </div>
-      </div>
-      <div class="tiles" id="tiles"></div>
-    </div>
+    <nav class="dock" id="tiles"></nav>
   </section>
 
   <section class="view" id="view-settings">
