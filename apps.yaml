@@ -18,7 +18,7 @@ apps:
   - id: stremio
     name: Stremio
     icon: stremio.svg
-    color: "#4b2a8a"
+    color: "#6e4f72"
     type: command
     command: launcher/apps/stremio.sh
     window: 'stremio\.stremio'
@@ -27,7 +27,7 @@ apps:
   - id: youtube
     name: YouTube
     icon: youtube.svg
-    color: "#b3121a"
+    color: "#a8432f"
     type: command
     command: launcher/apps/youtube.sh
     window: 'tvbox-youtube'
@@ -37,7 +37,7 @@ apps:
   - id: browser
     name: Browser
     icon: browser.svg
-    color: "#1f5fbf"
+    color: "#4f6b78"
     type: command
     command: launcher/apps/browser.sh
     window: 'tvbox-browser'
@@ -45,7 +45,7 @@ apps:
   - id: cameras
     name: Κάμερες
     icon: camera.svg
-    color: "#1d7a5c"
+    color: "#5e7a4c"
     type: command
     command: launcher/apps/cameras.sh
     window: 'tvbox-cam-(full|left|right)'
@@ -54,12 +54,12 @@ apps:
   - id: cosmote
     name: Cosmote TV
     icon: tv.svg
-    color: "#0a7f8c"
+    color: "#3f6f68"
     type: url
     url: https://www.cosmotetv.gr/
 
   - id: settings
     name: Ρυθμίσεις
     icon: settings.svg
-    color: "#3a3f4b"
+    color: "#6a5c4e"
     type: internal

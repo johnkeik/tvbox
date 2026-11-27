@@ -517,6 +517,63 @@ def volume_set(body):
     return volume_get()
 
 
+# --------------------------------------------------------------------------
+# Μπάρα κατάστασης της αρχικής: έξοδος ήχου, WiFi, CPU
+# --------------------------------------------------------------------------
+
+_cpu_prev = None
+
+
+def cpu_percent():
+    """Χρήση CPU από το /proc/stat, ανάμεσα σε δύο διαδοχικές κλήσεις."""
+    global _cpu_prev
+    try:
+        f = [int(x) for x in Path("/proc/stat").read_text().split("\n", 1)[0].split()[1:]]
+    except (OSError, ValueError):
+        return None
+    idle, total = f[3] + f[4], sum(f)
+    prev, _cpu_prev = _cpu_prev, (idle, total)
+    if not prev or total == prev[1]:
+        return None
+    return round(100 * (1 - (idle - prev[0]) / (total - prev[1])))
+
+
+def cpu_temp():
+    for h in Path("/sys/class/hwmon").glob("hwmon*"):
+        try:
+            if (h / "name").read_text().strip() == "coretemp":
+                return round(int((h / "temp1_input").read_text()) / 1000)
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def audio_output():
+    out = run(["wpctl", "inspect", SINK])
+    m = re.search(r'node\.description = "([^"]*)"', out)
+    desc = m.group(1) if m else ""
+    name = re.search(r'node\.name = "([^"]*)"', out)
+    hdmi = "hdmi" in (name.group(1) if name else "").lower() or "HDMI" in desc
+    return {"output": "TV (HDMI)" if hdmi else "Αναλογική", "output_raw": desc}
+
+
+def wifi_active():
+    out = run(["nmcli", "-t", "-f", "ACTIVE,SIGNAL,SSID", "device", "wifi", "list", "--rescan", "no"])
+    best = None
+    for line in out.splitlines():
+        f = nm_split(line)
+        if len(f) >= 3 and f[0] == "yes":
+            n = {"ssid": f[2], "signal": int(f[1] or 0)}
+            if not best or n["signal"] > best["signal"]:
+                best = n
+    return best
+
+
+def status():
+    return {**volume_get(), **audio_output(), "wifi": wifi_active(),
+            "cpu": cpu_percent(), "temp": cpu_temp()}
+
+
 def nm_split(line):
     """Χωρίζει γραμμή `nmcli -t` στα ':' που δεν είναι escaped."""
     return [f.replace("\\:", ":") for f in re.split(r"(?<!\\):", line)]
@@ -583,7 +640,7 @@ def type_text(text):
 
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
-        ".json": "application/json", ".ico": "image/x-icon", ".woff2": "font/woff2"}
+        ".json": "application/json; charset=utf-8", ".ico": "image/x-icon", ".woff2": "font/woff2"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -622,6 +679,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(volume_get())
         if path == "/api/wifi":
             return self._json(wifi_list())
+        if path == "/api/status":
+            return self._json(status())
         if path == "/api/weather":
             w = weather.get()
             return self._json(w) if w else self._json({"error": "unavailable"}, 503)

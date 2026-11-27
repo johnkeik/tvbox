@@ -87,7 +87,7 @@ systemd --user (linger):
 - **Backend** (stdlib + python3-yaml): σερβίρει `launcher/frontend/`
   (`/` μενού, `/remote` κινητό) και το `/api/*` (apps, launch, home, back,
   key, type, volume, wifi, wifi/connect, pip/toggle, pip/next, power, state,
-  weather, cam/<n>.mjpg).
+  weather, status, cam/<n>.mjpg).
   Μία «τρέχουσα» εφαρμογή: νέα εφαρμογή ή Home κλείνει την προηγούμενη
   (`keep_alive` → Esc + ελαχιστοποίηση). Μεγιστοποιεί το παράθυρο μόλις
   εμφανιστεί. Βρόχος 2 s: autostart των `background`, ανίχνευση cast, PiP από πάνω.
@@ -102,7 +102,14 @@ systemd --user (linger):
   και το `--start-maximized` του Chrome. Κάθε Chrome έχει `--class=tvbox-<id>`
   και δικό του προφίλ στο `~/.local/share/tvbox/chrome-<id>`. Το μενού **δεν**
   είναι `--kiosk` (πραγματικό fullscreen θα έμενε πάνω από τις εφαρμογές).
-- **Αρχική**: ρολόι, καιρός (`/api/weather` → Open-Meteo, cache 10′, πόλη στο
+- **Αρχική (smart home)**: πλέγμα γυάλινων καρτών + dock εφαρμογών κάτω στο
+  κέντρο, με μπάρα κατάστασης αριστερά (εορτολόγιο) και δεξιά (ήχος, WiFi, CPU
+  από `/api/status`, μη εστιάσιμη). Γήινη παλέτα (καρυδί, άμμος, ώχρα,
+  φασκόμηλο) σε όλη την αρχική, και τα χρώματα του `apps.yaml`. Κλιματιστικό,
+  Spotify και Σκηνές είναι **μόνο οπτικά** (ο χρήστης θα πει πότε θα τα συνδέσουμε).
+  Εορτολόγιο: `frontend/data/namedays.json` (alexstyl/Greek-namedays, public
+  domain, + συμπληρώσεις Μαρία κ.λπ.)· οι κινητές με τον τύπο του Ορθόδοξου Πάσχα.
+- **Αρχική (λεπτομέρειες)**: ρολόι, καιρός (`/api/weather` → Open-Meteo, cache 10′, πόλη στο
   `WEATHER_PLACE`) και widget κάμερας. Φόντο = ουρανός πάνω από τον Θερμαϊκό
   με τον Όλυμπο· τα χρώματα από το ύψος του ήλιου (υπολογίζεται στο `app.js`)
   και τη συννεφιά. Γραμματοσειρά Commissioner (OFL) τοπικά στο `frontend/fonts/`.

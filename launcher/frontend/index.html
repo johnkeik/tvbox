@@ -71,7 +71,7 @@
           <svg viewBox="0 0 200 120">
             <defs>
               <linearGradient id="ac-grad" x1="0" x2="1">
-                <stop offset="0" stop-color="#7fe0ff"/><stop offset="1" stop-color="#a98bff"/>
+                <stop offset="0" stop-color="#a9c27f"/><stop offset="1" stop-color="#e0ad62"/>
               </linearGradient>
             </defs>
             <path class="track" d="M20 110A80 80 0 0 1 180 110"/>
@@ -116,7 +116,31 @@
       </div>
     </div>
 
+    <!-- κάτω μπάρα: εορτολόγιο | dock | κατάσταση (μόνο ενδείξεις, όχι εστίαση) -->
+    <div class="status status-left">
+      <span class="si" data-icon="flower"></span>
+      <div class="st">
+        <small id="nd-label">Γιορτάζουν σήμερα</small>
+        <b id="nd-names">–</b>
+      </div>
+    </div>
+
     <nav class="dock" id="tiles"></nav>
+
+    <div class="status status-right">
+      <div class="stat">
+        <span class="si" data-icon="speaker" id="st-vol-icon"></span>
+        <div class="st"><b id="st-vol">–</b><small id="st-out">Ήχος</small></div>
+      </div>
+      <div class="stat">
+        <span class="si bars" id="st-wifi-bars"><i></i><i></i><i></i><i></i></span>
+        <div class="st"><b id="st-wifi">–</b><small id="st-ssid">WiFi</small></div>
+      </div>
+      <div class="stat">
+        <span class="si" data-icon="chip"></span>
+        <div class="st"><b id="st-cpu">–</b><small id="st-temp">CPU</small></div>
+      </div>
+    </div>
   </section>
 
   <section class="view" id="view-settings">

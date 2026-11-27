@@ -59,13 +59,13 @@ function sunPosition(date, lat, lon) {
 }
 
 // Στάσεις ανά ύψος ήλιου (μοίρες): ουρανός (πάνω/μέση/ορίζοντας), νερό, βουνά, ήλιος.
-const SKY = [
-  { el: -18, top: '#070f20', mid: '#0e1a31', low: '#1a2a47', sea: '#0f1d31', range: '#0a1526', far: '#101d33', sun: [150, 175, 225], a: 0,   stars: 1,  glint: .16 },
-  { el: -8,  top: '#0c1530', mid: '#1d2450', low: '#463b66', sea: '#18233f', range: '#111932', far: '#1c2544', sun: [235, 140, 125], a: .18, stars: .5, glint: .22 },
-  { el: -2,  top: '#18234d', mid: '#463e70', low: '#d47f5c', sea: '#36314e', range: '#221d3a', far: '#3a3050', sun: [255, 150, 90],  a: .7,  stars: .1, glint: .7 },
-  { el: 4,   top: '#22407a', mid: '#5d6e9d', low: '#eeb07f', sea: '#384460', range: '#29304e', far: '#494a66', sun: [255, 190, 130], a: .8,  stars: 0,  glint: .75 },
-  { el: 15,  top: '#28578f', mid: '#4c81b8', low: '#9cbdd9', sea: '#2b4864', range: '#31435c', far: '#566d87', sun: [255, 238, 210], a: .5,  stars: 0,  glint: .5 },
-  { el: 40,  top: '#21558c', mid: '#4481bb', low: '#90b7d7', sea: '#274562', range: '#314760', far: '#58728e', sun: [255, 250, 235], a: .4,  stars: 0,  glint: .42 },
+const SKY = [   // γήινοι τόνοι: καρυδί τη νύχτα, πηλός στη δύση, φασκόμηλο/άμμος τη μέρα
+  { el: -18, top: '#120e0c', mid: '#1d1714', low: '#2c221c', sea: '#201914', range: '#17110d', far: '#211913', sun: [200, 170, 140], a: 0,   stars: .8, glint: .14 },
+  { el: -8,  top: '#1a1414', mid: '#33241f', low: '#5a3d30', sea: '#2a1f19', range: '#1d1510', far: '#2b2019', sun: [220, 140, 100], a: .18, stars: .4, glint: .2 },
+  { el: -2,  top: '#2a1f1f', mid: '#5e3f33', low: '#c98a5a', sea: '#3e2c22', range: '#2a1d16', far: '#45322a', sun: [245, 160, 95],  a: .7,  stars: .1, glint: .7 },
+  { el: 4,   top: '#3b3330', mid: '#7c6352', low: '#dcb183', sea: '#4a3a2e', range: '#33271f', far: '#5a4839', sun: [250, 195, 135], a: .8,  stars: 0,  glint: .75 },
+  { el: 15,  top: '#4f5a58', mid: '#8a8a7c', low: '#cdbf9f', sea: '#4a4236', range: '#3e3a2e', far: '#6b6450', sun: [255, 235, 200], a: .5,  stars: 0,  glint: .5 },
+  { el: 40,  top: '#4c5c5c', mid: '#86907f', low: '#c9c2a4', sea: '#474236', range: '#3d3b2f', far: '#6a6650', sun: [255, 245, 220], a: .4,  stars: 0,  glint: .42 },
 ];
 
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -196,6 +196,10 @@ const ICONS = {
   moon: '<path d="M19 14.6A7.4 7.4 0 0 1 9.4 5a7.4 7.4 0 1 0 9.6 9.6z"/>',
   sunrise: '<path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 4v4M9.5 6 12 3.5 14.5 6M4.6 11.4l1.5 1.1M19.4 11.4l-1.5 1.1"/>',
   sunset: '<path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 3.5v4.5M9.5 5.5 12 8l2.5-2.5M4.6 11.4l1.5 1.1M19.4 11.4l-1.5 1.1"/>',
+  flower: '<circle cx="12" cy="12" r="2.4"/><path d="M12 9.6C10.5 6.5 10.8 4 12 3c1.2 1 1.5 3.5 0 6.6M14.4 12c3.1-1.5 5.6-1.2 6.6 0-1 1.2-3.5 1.5-6.6 0M12 14.4c1.5 3.1 1.2 5.6 0 6.6-1.2-1-1.5-3.5 0-6.6M9.6 12C6.5 13.5 4 13.2 3 12c1-1.2 3.5-1.5 6.6 0"/>',
+  speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>',
+  mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
+  chip: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx=".8"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/>',
   away: '<path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"/><path d="M10 19v-4.5h4V19"/>',
 };
 const svgIcon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
@@ -241,6 +245,88 @@ function renderWeather(w) {
   sky.wet = ['rain', 'drizzle', 'storm', 'snow'].includes(wmoKind(c.weather_code));
   paintSky();
 }
+
+// ---------------------------------------------------------------- εορτολόγιο
+// Σταθερές γιορτές από data/namedays.json + κινητές με βάση το Ορθόδοξο Πάσχα.
+const POPULAR = ['Μαρία', 'Γεώργιος', 'Ιωάννης', 'Κωνσταντίνος', 'Δημήτριος', 'Νικόλαος', 'Παναγιώτης',
+  'Βασίλειος', 'Χρήστος', 'Αθανάσιος', 'Μιχαήλ', 'Ευάγγελος', 'Σπυρίδων', 'Αντώνιος', 'Ελένη',
+  'Αικατερίνη', 'Βασιλική', 'Σοφία', 'Αγγελος', 'Ανδρέας', 'Στυλιανός', 'Θεόδωρος', 'Παύλος', 'Πέτρος',
+  'Αναστάσιος', 'Αναστασία', 'Ειρήνη', 'Δέσποινα', 'Ευαγγελία', 'Γεωργία', 'Δήμητρα', 'Χριστίνα',
+  'Παρασκευή', 'Κυριακή', 'Αλέξανδρος', 'Εμμανουήλ', 'Φώτιος', 'Λάζαρος', 'Θωμάς', 'Σταύρος',
+  'Γρηγόριος', 'Χαράλαμπος', 'Ηλίας', 'Αννα', 'Μαρίνα', 'Θεοδώρα', 'Ελευθέριος', 'Στέφανος', 'Μάρκος',
+  'Λουκάς', 'Ματθαίος', 'Φίλιππος', 'Σωτήριος', 'Γαβριήλ', 'Ραφαήλ', 'Ευστάθιος', 'Ευγενία',
+  'Πελαγία', 'Μαργαρίτα', 'Ζωή', 'Αργύριος', 'Σάββας', 'Βαρβάρα', 'Τριαντάφυλλος', 'Κλεοπάτρα'];
+
+function orthodoxEaster(y) {          // Meeus (Ιουλιανό) + 13 μέρες, ισχύει 1900–2099
+  const a = y % 4, b = y % 7, c = y % 19;
+  const d = (19 * c + 15) % 30, e = (2 * a + 4 * b - d + 34) % 7;
+  const m = Math.floor((d + e + 114) / 31), day = (d + e + 114) % 31 + 1;
+  return new Date(y, m - 1, day + 13);
+}
+
+// Κινητές εορτές που αξίζει να φαίνονται με το όνομά τους (μέρες από το Πάσχα).
+const FEASTS = { '-59': 'Τσικνοπέμπτη', '-48': 'Καθαρά Δευτέρα', '-7': 'Κυριακή των Βαΐων',
+  '-3': 'Μεγάλη Πέμπτη', '-2': 'Μεγάλη Παρασκευή', '-1': 'Μεγάλο Σάββατο', 0: 'Πάσχα',
+  1: 'Δευτέρα του Πάσχα', 39: 'Ανάληψη', 49: 'Πεντηκοστή', 50: 'Αγίου Πνεύματος' };
+
+let namedays = null;
+function namedaysFor(date) {
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const key = `${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  const easter = orthodoxEaster(day.getFullYear());
+  const off = Math.round((day - easter) / 86400000);
+  let names = [...(namedays.fixed[key] || [])];
+  let feast = '';
+  const ez = namedays.easter[String(off)];
+  if (ez) names.push(...ez.names);
+  feast = FEASTS[off] || '';
+  // Γεώργιος/Μάρκος: αν πέφτουν πριν το Πάσχα, γιορτάζονται μετά (Δευτέρα/Τρίτη του Πάσχα).
+  for (const [name, [md, after]] of Object.entries(namedays.moving)) {
+    const [mm, dd] = md.split('-').map(Number);
+    const fixed = new Date(day.getFullYear(), mm - 1, dd);
+    const real = fixed < easter ? new Date(easter.getTime() + after * 86400000) : fixed;
+    if (real.getTime() === day.getTime()) names.unshift(name);
+  }
+  names = [...new Set(names)];
+  const rank = n => { const i = POPULAR.indexOf(n); return i < 0 ? 999 : i; };
+  names.sort((a, b) => rank(a) - rank(b));
+  return { names, feast };
+}
+
+async function renderNamedays() {
+  try {
+    if (!namedays) namedays = await (await fetch('data/namedays.json')).json();
+  } catch { return; }
+  const { names, feast } = namedaysFor(now());
+  const shown = names.slice(0, 3).join(', ');
+  const more = names.length > 3 ? ` +${names.length - 3}` : '';
+  $('#nd-label').textContent = feast ? (names.length ? feast + ', γιορτάζουν' : 'Σήμερα') : (names.length ? 'Γιορτάζουν σήμερα' : 'Εορτολόγιο');
+  $('#nd-names').textContent = names.length ? shown + more : (feast || 'Καμία γνωστή γιορτή');
+}
+renderNamedays();
+setInterval(renderNamedays, 10 * 60 * 1000);
+
+// ---------------------------------------------------------------- κατάσταση
+async function renderStatus() {
+  if (document.hidden || !$('#view-home').classList.contains('active')) return;
+  let s;
+  try { s = await api('status'); } catch { return; }
+  $('#st-vol').textContent = s.muted ? 'Σίγαση' : s.volume + '%';
+  $('#st-out').textContent = s.output || 'Ήχος';
+  const vi = $('#st-vol-icon');
+  const icon = s.muted ? 'mute' : 'speaker';
+  if (vi.dataset.icon !== icon) { vi.dataset.icon = icon; vi.innerHTML = svgIcon(icon); }
+  vi.closest('.stat').classList.toggle('muted-out', s.muted);
+  const sig = s.wifi ? s.wifi.signal : 0;
+  $('#st-wifi').textContent = s.wifi ? sig + '%' : 'Χωρίς';
+  $('#st-ssid').textContent = s.wifi ? s.wifi.ssid : 'WiFi';
+  const n = !s.wifi ? 0 : sig > 75 ? 4 : sig > 50 ? 3 : sig > 25 ? 2 : 1;
+  $$('#st-wifi-bars i').forEach((b, i) => b.classList.toggle('on', i < n));
+  if (s.cpu != null) $('#st-cpu').textContent = s.cpu + '%';
+  $('#st-temp').textContent = s.temp != null ? `CPU ${s.temp}°C` : 'CPU';
+}
+renderStatus();
+setInterval(renderStatus, 4000);
 
 // ---------------------------------------------------------------- dummy widgets
 // Κλιματιστικό, μουσική, σκηνές: μόνο οπτικά προς το παρόν.
