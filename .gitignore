@@ -1,0 +1,21 @@
+# Μυστικά: ΠΟΤΕ στο repo. Ζουν μόνο στο Mac mini (chmod 600), εκτός repo.
+*.secret
+*.secrets
+secrets/
+.env
+.env.*
+cameras.local.*
+*.local.yaml
+*.local.yml
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# macOS / editors
+.DS_Store
+.vscode/
+.idea/
+*.swp
