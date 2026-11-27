@@ -1,0 +1,108 @@
+/* tvbox μενού — σχεδιασμένο για τηλεόραση (απόσταση καναπέ), 16:9.
+   Όλα τα μεγέθη σε vh, ώστε να είναι ίδια σε 1080p και 4K. */
+:root {
+  --bg: #0b0d12;
+  --bg2: #151924;
+  --fg: #eef0f5;
+  --dim: #9aa1b2;
+  --accent: #ffffff;
+  --ok: #3ccf8e;
+  --warn: #ff6b5e;
+  --radius: 2.2vh;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: radial-gradient(120vh 80vh at 20% 0%, #1a2032 0%, var(--bg) 60%);
+  color: var(--fg);
+  font-family: "Noto Sans", "DejaVu Sans", sans-serif;
+  cursor: default; user-select: none;
+}
+
+header {
+  position: fixed; inset: 0 0 auto 0; height: 14vh;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 6vh;
+}
+.brand { font-size: 3.6vh; font-weight: 600; letter-spacing: .05em; color: var(--dim); }
+#clock { font-size: 6vh; font-weight: 300; font-variant-numeric: tabular-nums; }
+#date { font-size: 2.2vh; color: var(--dim); text-align: right; margin-top: -.6vh; }
+
+main { position: absolute; inset: 14vh 0 0 0; }
+.view { position: absolute; inset: 0; padding: 4vh 8vh; display: none; }
+.view.active { display: block; animation: fade .18s ease-out; }
+@keyframes fade { from { opacity: 0; transform: translateY(1vh); } to { opacity: 1; transform: none; } }
+
+h1 { font-size: 4.4vh; font-weight: 600; margin: 0 0 3.5vh; }
+
+/* ---------- πλακίδια ---------- */
+.tiles {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4vh;
+  max-width: 150vh; margin: 2vh auto 0;
+}
+.tile {
+  position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius);
+  background: var(--c, #333);
+  background-image: linear-gradient(160deg, rgba(255,255,255,.14), rgba(0,0,0,.25));
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.8vh;
+  transition: transform .14s ease-out, box-shadow .14s ease-out, filter .14s;
+  filter: saturate(.75) brightness(.8);
+}
+.tile img { width: 9vh; height: 9vh; }
+.tile span { font-size: 3.4vh; font-weight: 600; text-shadow: 0 .3vh 1vh rgba(0,0,0,.4); }
+
+.focusable { outline: none; }
+.tile.focused {
+  transform: scale(1.07); filter: none; z-index: 1;
+  box-shadow: 0 0 0 .55vh var(--accent), 0 2.5vh 6vh rgba(0,0,0,.6);
+}
+
+/* ---------- λίστες (ρυθμίσεις, WiFi) ---------- */
+.list { max-width: 110vh; display: flex; flex-direction: column; gap: 1.4vh; }
+.row {
+  display: flex; align-items: center; gap: 3vh;
+  padding: 2.4vh 3.2vh; border-radius: 1.6vh; background: var(--bg2);
+  font-size: 3vh; transition: transform .12s, background .12s;
+}
+.row .label { flex: 1; }
+.row .value { color: var(--dim); font-size: 2.6vh; }
+.row.focused { background: #2a3145; transform: scale(1.02); box-shadow: 0 0 0 .4vh var(--accent); }
+.row.danger.focused { background: #4a2326; }
+
+.bar { width: 40vh; height: 1.2vh; border-radius: 1vh; background: #2b3040; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--fg); width: 0; transition: width .12s; }
+.row.muted .bar > i { background: var(--dim); }
+
+.signal { display: inline-flex; gap: .4vh; align-items: flex-end; height: 2.6vh; }
+.signal i { width: .7vh; background: #3a4052; border-radius: .2vh; }
+.signal i.on { background: var(--fg); }
+.tag { font-size: 2.1vh; color: var(--ok); }
+.hint { margin-top: 3vh; color: var(--dim); font-size: 2.2vh; }
+.hint b { color: var(--fg); font-weight: 600; }
+
+/* ---------- διάλογοι ---------- */
+.dialog {
+  position: fixed; inset: 0; background: rgba(5,6,10,.75); display: none;
+  align-items: center; justify-content: center; z-index: 10;
+}
+.dialog.active { display: flex; }
+.box { background: var(--bg2); border-radius: var(--radius); padding: 5vh 6vh; min-width: 70vh; max-width: 100vh; }
+.box h2 { margin: 0 0 3vh; font-size: 3.6vh; }
+.box p { font-size: 2.6vh; color: var(--dim); margin: 0 0 3vh; }
+.box input {
+  width: 100%; font: inherit; font-size: 3vh; padding: 1.8vh 2.4vh; border-radius: 1.2vh;
+  border: .3vh solid #3a4052; background: #0e1118; color: var(--fg); margin-bottom: 3vh;
+}
+.box input.focused { border-color: var(--accent); }
+.buttons { display: flex; gap: 2vh; justify-content: flex-end; }
+.btn { padding: 1.6vh 3.6vh; border-radius: 1.2vh; background: #2b3040; font-size: 2.6vh; }
+.btn.focused { background: var(--fg); color: var(--bg); }
+.btn.danger.focused { background: var(--warn); color: #fff; }
+
+#toast {
+  position: fixed; left: 50%; bottom: 6vh; transform: translateX(-50%) translateY(3vh);
+  background: #222837; padding: 1.8vh 3.6vh; border-radius: 1.4vh; font-size: 2.6vh;
+  opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none;
+}
+#toast.show { opacity: 1; transform: translateX(-50%); }

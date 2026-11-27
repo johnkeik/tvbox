@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   Openbox για tvbox: μία επιφάνεια εργασίας, χωρίς μενού, χωρίς πλαίσια.
-  Κάθε παράθυρο ανοίγει μεγιστοποιημένο χωρίς διακόσμηση (όχι πραγματικό
-  fullscreen), ώστε το PiP των καμερών να μπορεί να μένει από πάνω.
+  Οι εφαρμογές ανοίγουν μεγιστοποιημένες χωρίς διακόσμηση (όχι πραγματικό
+  fullscreen), ώστε το PiP των καμερών να μπορεί να μένει από πάνω. Τη
+  μεγιστοποίηση την κάνουν το backend και η επιλογή start-maximized του Chrome,
+  όχι κανόνας εδώ: έτσι τα παράθυρα με δική τους θέση (PiP, κάμερες
+  δίπλα-δίπλα) ανοίγουν κατευθείαν σωστά, χωρίς «τρεμόπαιγμα».
 -->
 <openbox_config xmlns="http://openbox.org/3.4/rc">
   <resistance><strength>0</strength><screen_edge_strength>0</screen_edge_strength></resistance>
@@ -39,16 +42,14 @@
   <applications>
     <application class="*">
       <decor>no</decor>
-      <maximized>true</maximized>
       <focus>yes</focus>
     </application>
-    <!-- Κάμερες δίπλα-δίπλα: το mpv ορίζει μόνο του θέση/μέγεθος. -->
-    <application title="tvbox-cam-left-*"><maximized>false</maximized></application>
-    <application title="tvbox-cam-right-*"><maximized>false</maximized></application>
+    <!-- Το Stremio (GTK4) ανοίγει μικρό και μετά μεγιστοποιείται: το κρατάμε κάτω
+         από το μενού μέχρι να το φέρει μπροστά το backend, έτοιμο. -->
+    <application class="stremio"><layer>below</layer><focus>no</focus></application>
     <!-- Το PiP των καμερών (παράθυρο mpv με τίτλο tvbox-pip): μικρό, πάνω δεξιά, πάντα από πάνω. -->
     <application title="tvbox-pip">
       <decor>no</decor>
-      <maximized>false</maximized>
       <focus>no</focus>
       <layer>above</layer>
       <skip_taskbar>yes</skip_taskbar>

@@ -1,0 +1,65 @@
+# Πλακίδια του μενού tvbox. Μία εγγραφή = ένα πλακίδιο, με τη σειρά που εμφανίζονται.
+#
+#   id:        μοναδικό όνομα (λατινικά, χωρίς κενά)
+#   name:      τίτλος στο πλακίδιο
+#   icon:      αρχείο στο launcher/frontend/icons/
+#   color:     χρώμα φόντου του πλακιδίου
+#   type:      command  → τρέχει την εντολή `command` (σχετική με το repo ή απόλυτη)
+#              url      → ανοίγει το `url` ως εφαρμογή Chrome (δικό της προφίλ)
+#              internal → σελίδα του ίδιου του μενού (π.χ. settings)
+#   window:    regex που ταιριάζει το παράθυρο της εφαρμογής στο `wmctrl -lx`
+#              (για url: προαιρετικό, εννοείται η κλάση tvbox-<id>)
+#   close:     (προαιρετικό) εντολή για κλείσιμο, αλλιώς SIGTERM + κλείσιμο παραθύρου
+#   maximize:  (προαιρετικό, true) μεγιστοποίηση μόλις εμφανιστεί το παράθυρο
+#   keep_alive:(προαιρετικό) με το Home ελαχιστοποιείται αντί να κλείσει
+#   background:(προαιρετικό) ξεκινά κρυφά με την εκκίνηση (π.χ. για cast)
+
+apps:
+  - id: stremio
+    name: Stremio
+    icon: stremio.svg
+    color: "#4b2a8a"
+    type: command
+    command: launcher/apps/stremio.sh
+    window: 'stremio\.stremio'
+    close: flatpak kill com.stremio.Stremio
+
+  - id: youtube
+    name: YouTube
+    icon: youtube.svg
+    color: "#b3121a"
+    type: command
+    command: launcher/apps/youtube.sh
+    window: 'tvbox-youtube'
+    keep_alive: true
+    background: true
+
+  - id: browser
+    name: Browser
+    icon: browser.svg
+    color: "#1f5fbf"
+    type: command
+    command: launcher/apps/browser.sh
+    window: 'tvbox-browser'
+
+  - id: cameras
+    name: Κάμερες
+    icon: camera.svg
+    color: "#1d7a5c"
+    type: command
+    command: launcher/apps/cameras.sh
+    window: 'tvbox-cam-(full|left|right)'
+    maximize: false
+
+  - id: cosmote
+    name: Cosmote TV
+    icon: tv.svg
+    color: "#0a7f8c"
+    type: url
+    url: https://www.cosmotetv.gr/
+
+  - id: settings
+    name: Ρυθμίσεις
+    icon: settings.svg
+    color: "#3a3f4b"
+    type: internal

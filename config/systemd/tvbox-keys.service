@@ -1,0 +1,11 @@
+[Unit]
+Description=tvbox καθολικά πλήκτρα (Home/Back/PiP/ένταση)
+After=tvbox-backend.service
+
+[Service]
+ExecStart=/usr/bin/python3 %h/tvbox/launcher/backend/tvbox_keys.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -259,10 +259,37 @@ phase_apps_stremio() {
     sudo flatpak install -y --noninteractive flathub com.stremio.Stremio
   fi
   install_file "$REPO_DIR/config/mpv/mpv.conf" "$home/.config/mpv/mpv.conf" 644 "$TV_USER" || true
+  install_file "$REPO_DIR/config/gtk/stremio-gtk.css" \
+    "$home/.var/app/com.stremio.Stremio/config/gtk-4.0/gtk.css" 644 "$TV_USER" || true
 }
 
 phase_apps() {
   phase_apps_stremio
+}
+
+# --------------------------------------------------------------------------
+# Φάση 4: launcher (backend + μενού + πλήκτρα + PiP + σελίδα κινητού)
+# --------------------------------------------------------------------------
+
+phase_launcher() {
+  log "Launcher: backend, καθολικά πλήκτρα"
+  local home units
+  home=$(getent passwd "$TV_USER" | cut -d: -f6)
+  units="$home/.config/systemd/user"
+  apt_install python3-yaml python3-evdev xdotool wmctrl pipewire-bin
+  # Το tvbox-keys διαβάζει το /dev/input/* → ομάδα input (ισχύει μετά το reboot).
+  if ! id -nG "$TV_USER" | grep -qw input; then
+    sudo usermod -aG input "$TV_USER"
+    REBOOT_NEEDED=1
+  fi
+  local changed=0
+  for u in tvbox-backend tvbox-keys; do
+    install_file "$REPO_DIR/config/systemd/$u.service" "$units/$u.service" 644 "$TV_USER" && changed=1
+  done
+  export XDG_RUNTIME_DIR="/run/user/$(id -u "$TV_USER")"
+  if [[ $changed == 1 ]]; then systemctl --user daemon-reload; fi
+  systemctl --user enable tvbox-backend tvbox-keys >/dev/null 2>&1
+  systemctl --user restart tvbox-backend tvbox-keys
 }
 
 # --------------------------------------------------------------------------
@@ -273,12 +300,13 @@ main() {
     exit 1
   fi
   local phases=("$@")
-  [[ ${#phases[@]} -eq 0 ]] && phases=(base graphics apps)
+  [[ ${#phases[@]} -eq 0 ]] && phases=(base graphics apps launcher)
   for p in "${phases[@]}"; do
     case $p in
       base) phase_base ;;
       graphics) phase_graphics ;;
       apps) phase_apps ;;
+      launcher) phase_launcher ;;
       *) echo "Άγνωστη φάση: $p" >&2; exit 1 ;;
     esac
   done

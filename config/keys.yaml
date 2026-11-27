@@ -1,0 +1,12 @@
+# Καθολικά πλήκτρα του tvbox (tvbox-keys service, python-evdev).
+# Πιάνονται από ΟΛΕΣ τις συσκευές εισόδου (πληκτρολόγιο, air mouse, Apple IR...).
+# Ονόματα πλήκτρων: όπως τα δείχνει το `sudo evtest` (KEY_...).
+# Μετά από αλλαγή: systemctl --user restart tvbox-keys
+
+home:         [KEY_HOMEPAGE, KEY_HOME, KEY_F12]   # κλείνει την εφαρμογή → μενού
+back:         [KEY_BACK]                          # στέλνει Esc στην ενεργή εφαρμογή
+pip_toggle:   [KEY_F10]                           # ανοίγει/κλείνει το PiP κάμερας
+pip_next:     [KEY_F9]                            # επόμενη κάμερα στο PiP
+volume_up:    [KEY_VOLUMEUP]
+volume_down:  [KEY_VOLUMEDOWN]
+mute:         [KEY_MUTE]

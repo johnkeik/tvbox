@@ -3,25 +3,70 @@
 <head>
 <meta charset="utf-8">
 <title>tvbox</title>
-<style>
-  html, body { margin: 0; height: 100%; background: #0b0d12; color: #e8eaf0;
-    font-family: "Noto Sans", "DejaVu Sans", sans-serif; overflow: hidden; }
-  #clock { position: fixed; top: 32px; right: 48px; font-size: 48px; font-weight: 300; }
-  main { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
-  h1 { font-size: 72px; margin: 0; font-weight: 600; }
-  p { font-size: 28px; margin: 0; opacity: .7; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="clock"></div>
+<header>
+  <div class="brand">tvbox</div>
+  <div><div id="clock"></div><div id="date"></div></div>
+</header>
+
 <main>
-  <h1>tvbox — φάση 2 OK</h1>
-  <p>Chrome σε λειτουργία kiosk · Ελληνικά: αβγδ ΑΒΓΔ άέήίόύώ</p>
+  <section class="view active" id="view-home">
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section class="view" id="view-settings">
+    <h1>Ρυθμίσεις</h1>
+    <div class="list">
+      <div class="row focusable" id="row-volume" data-action="volume">
+        <span class="label">Ένταση</span>
+        <div class="bar"><i id="vol-bar"></i></div>
+        <span class="value" id="vol-value"></span>
+      </div>
+      <div class="row focusable" data-action="wifi">
+        <span class="label">WiFi</span><span class="value" id="wifi-current"></span>
+      </div>
+      <div class="row focusable" data-action="remote">
+        <span class="label">Τηλεκοντρόλ από κινητό</span><span class="value" id="remote-url"></span>
+      </div>
+      <div class="row focusable" data-action="reboot"><span class="label">Επανεκκίνηση</span></div>
+      <div class="row focusable danger" data-action="poweroff"><span class="label">Τερματισμός</span></div>
+    </div>
+    <div class="hint"><b>←/→</b> ένταση · <b>Enter</b> επιλογή · <b>Esc</b> πίσω</div>
+  </section>
+
+  <section class="view" id="view-wifi">
+    <h1>WiFi</h1>
+    <div class="list" id="wifi-list"><div class="row"><span class="label">Αναζήτηση δικτύων…</span></div></div>
+    <div class="hint"><b>Enter</b> σύνδεση · <b>Esc</b> πίσω</div>
+  </section>
 </main>
-<script>
-  const el = document.getElementById('clock');
-  const tick = () => el.textContent = new Date().toLocaleTimeString('el-GR', {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
-  tick(); setInterval(tick, 1000);
-</script>
+
+<div class="dialog" id="dlg-confirm">
+  <div class="box">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="buttons">
+      <div class="btn focusable" data-answer="no">Άκυρο</div>
+      <div class="btn focusable danger" data-answer="yes" id="confirm-yes"></div>
+    </div>
+  </div>
+</div>
+
+<div class="dialog" id="dlg-password">
+  <div class="box">
+    <h2 id="pw-title"></h2>
+    <p>Γράψε τον κωδικό με το πληκτρολόγιο ή από το κινητό (πεδίο κειμένου).</p>
+    <input type="password" id="pw-input" class="focusable" autocomplete="off" spellcheck="false">
+    <div class="buttons">
+      <div class="btn focusable" data-answer="no">Άκυρο</div>
+      <div class="btn focusable" data-answer="yes">Σύνδεση</div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="app.js"></script>
 </body>
 </html>

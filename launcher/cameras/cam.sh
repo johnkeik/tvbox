@@ -17,14 +17,36 @@ plist="${XDG_RUNTIME_DIR:-/tmp}/tvbox-cam-$n-$quality.m3u"
 ( umask 077; printf 'rtsp://%s:%s@%s:554/%s\n' "$user" "$pass" "$host" "$stream" > "$plist" )
 unset CAM_PASS pass
 
+# Θέση/μέγεθος υπολογίζονται από την ανάλυση της οθόνης, ώστε το παράθυρο να
+# ανοίγει κατευθείαν σωστά (το Openbox δεν μεγιστοποιεί τίποτα μόνο του).
+read -r sw sh < <(xdotool getdisplaygeometry)
 case $layout in
-  full)  geo=(--geometry=100%x100%+0+0 --title="tvbox-cam-full-$n") ;;
-  left)  geo=(--geometry=50%x100%+0%+0% --title="tvbox-cam-left-$n" --mute=yes) ;;
-  right) geo=(--geometry=50%x100%+100%+0% --title="tvbox-cam-right-$n" --mute=yes) ;;
-  pip)   geo=(--geometry=25%x25%-24+24 --title="tvbox-pip" --mute=yes --ontop) ;;
+  full)  title="tvbox-cam-full-$n";  w=$sw;          h=$sh;          x=0;               y=0 ;;
+  left)  title="tvbox-cam-left-$n";  w=$((sw / 2));  h=$sh;          x=0;               y=0 ;;
+  right) title="tvbox-cam-right-$n"; w=$((sw / 2));  h=$sh;          x=$((sw / 2));     y=0 ;;
+  pip)   title="tvbox-pip";          w=$((sw / 4));  h=$((sh / 4));  x=$((sw - w - 32)); y=32 ;;
 esac
+geo=(--title="$title" --geometry="${w}x${h}+${x}+${y}" --autofit-larger=100%x100%)
+[[ $layout != full ]] && geo+=(--mute=yes)
+[[ $layout == pip ]] && geo+=(--ontop)
+
+# PiP: μόλις εμφανιστεί, «πάντα από πάνω» και η εστίαση πίσω στην εφαρμογή.
+pip_focus() {
+  [[ $layout == pip ]] || return
+  local prev wid
+  prev=$(xdotool getactivewindow 2>/dev/null)
+  for _ in $(seq 150); do
+    wid=$(wmctrl -l | awk -v t="$title" '$4 == t {print $1; exit}')
+    [[ -n $wid ]] && break
+    sleep 0.1
+  done
+  [[ -z $wid ]] && return
+  wmctrl -i -r "$wid" -b add,above
+  [[ -n $prev ]] && xdotool windowactivate "$prev" 2>/dev/null
+}
 
 while true; do
+  pip_focus &
   mpv --playlist="$plist" \
     --msg-level=all=warn \
     --no-config --hwdec=vaapi --vo=gpu \

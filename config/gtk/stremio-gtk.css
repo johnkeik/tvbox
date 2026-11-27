@@ -1,0 +1,9 @@
+/* Stremio (GTK4) χωρίς compositor: το GTK ζωγραφίζει λευκό περίγραμμα/σκιά
+   (solid-csd) γύρω από το παράθυρο. Το αφαιρούμε. Εγκαθίσταται στο
+   ~/.var/app/com.stremio.Stremio/config/gtk-4.0/gtk.css */
+window, window.csd, window.solid-csd, window.background {
+  border: none; border-radius: 0; box-shadow: none; outline: none; margin: 0; padding: 0;
+}
+window > decoration, window.solid-csd > decoration, window.csd > decoration {
+  border: none; border-radius: 0; box-shadow: none; margin: 0;
+}
