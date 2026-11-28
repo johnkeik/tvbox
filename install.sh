@@ -219,6 +219,8 @@ phase_graphics_session() {
   install_file "$REPO_DIR/config/openbox/rc.xml"    "$home/.config/openbox/rc.xml"    644 "$TV_USER" || true
   install_file "$REPO_DIR/config/openbox/autostart" "$home/.config/openbox/autostart" 644 "$TV_USER" || true
   install_file "$REPO_DIR/config/xdg-desktop-portal/portals.conf" "$home/.config/xdg-desktop-portal/portals.conf" 644 "$TV_USER" || true
+  install_file "$REPO_DIR/config/wireplumber/51-tvbox-hdmi.conf" \
+    "$home/.config/wireplumber/wireplumber.conf.d/51-tvbox-hdmi.conf" 644 "$TV_USER" || true
 
   printf 'exec openbox-session\n' > "$home/.xinitrc"
 

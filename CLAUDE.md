@@ -138,6 +138,13 @@ systemd --user (linger):
   (solid-csd χωρίς compositor) → `config/gtk/stremio-gtk.css`. Ανοίγει μικρό και
   μετά μεγιστοποιείται → κανόνας Openbox `layer below` μέχρι να το φέρει το
   backend. Το Stremio διαβάζει `~/.config/mpv/mpv.conf` (`config/mpv/mpv.conf`).
+- **Ήχος HDMI**: το WirePlumber προτιμά το αναλογικό (εσωτερικό ηχείο) λόγω
+  προτεραιότητας → `config/wireplumber/51-tvbox-hdmi.conf` (`device.profile =
+  output:hdmi-stereo`, `device.restore-profile = false`). Χωρίς TV πέφτει στο αναλογικό.
+- **Μέγεθος κειμένου Stremio**: το `gtk-xft-dpi` δεν επηρεάζει το WebKit και το
+  `GDK_SCALE` είναι μόνο ακέραιο. Λύση: Ctrl+ μέσα στο Stremio (2 πατήματα ≈ 1,4×,
+  6 αφίσες/σειρά)· το zoom το αποθηκεύει το ίδιο το Stremio στα δεδομένα του
+  (`~/.var/app/com.stremio.Stremio/data`). Σε καθαρή εγκατάσταση ξαναγίνεται με το χέρι.
 - **VA-API**: μόνο H.264/MPEG-2 (i965, `LIBVA_DRIVER_NAME=i965`). HEVC/VP9 στον
   επεξεργαστή: x265 1080p ≈ 1,2 πυρήνες, YouTube VP9 ≈ 1 πυρήνας — άνετα.
 - **Ήχος/εικόνα**: στα 30 Hz η εικόνα καθυστερούσε· στα 60 Hz `audio-delay=0`.
@@ -157,11 +164,10 @@ Home, PiP, σελίδα κινητού). Εκκρεμούν:
 - **Φάση 5 (φινίρισμα)**: power-on μετά από διακοπή ρεύματος (`setpci -s 0:1f.0
   0xa4.b=0` ως systemd service· το LPC είναι `00:1f.0 [8086:1e57]`, σήμερα `0x09`),
   GRUB timeout 0 + αθόρυβη εκκίνηση, timeout του EFI (`efibootmgr`· το debian
-  είναι ήδη πρώτο), ήχος HDMI ως προεπιλογή όταν συνδεθεί η TV (η ultrawide
-  δεν έχει ηχεία· τώρα βγαίνει αναλογικά).
+  είναι ήδη πρώτο).
 - **Cosmote TV** (πλακίδιο υπάρχει, `type: url`): δοκιμή Widevine
   (`chrome://components`, `chrome://media-internals`). Χαμηλή προτεραιότητα.
-- Με την **LG**: έλεγχος HDMI audio, `audio-delay`, ανάλυση 1080p@60.
+- Με την **LG**: έλεγχος `audio-delay` (HDMI audio και 1080p@60 δουλεύουν).
 - **Air mouse OOTDTY C120**: αντιστοίχιση κουμπιών με `sudo evtest` → `config/keys.yaml`.
 - **Δεύτερη κάμερα**: ξανατρέχει το `setup.sh` (2 κάμερες → grid δίπλα-δίπλα).
 - Δίκτυο: ο USB αντάπτορας (`wlxd037457e6bb8`, προφίλ `home-wifi-usb`) μπορεί
