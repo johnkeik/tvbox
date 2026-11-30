@@ -222,8 +222,10 @@ async function openWifi() {
 
 function askPassword(row) {
   const box = document.createElement('div');
+  // type=text με τελείες από CSS: με type=password ο Chrome ζητά «αποθήκευση κωδικού»
+  // και το παράθυρό του δεν κλείνει από το τηλεκοντρόλ.
   box.className = 'pw';
-  box.innerHTML = '<span class="lbl">ΚΩΔΙΚΟΣ</span><input type="password" autocomplete="off" spellcheck="false">';
+  box.innerHTML = '<span class="lbl">ΚΩΔΙΚΟΣ</span><input type="text" autocomplete="off" autocapitalize="off" spellcheck="false">';
   row.appendChild(box);
   row.classList.add('typing');
   pwInput = box.querySelector('input');
