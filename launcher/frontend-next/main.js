@@ -150,6 +150,18 @@ async function settingsKey(k) {
 }
 function syncScene() { scene?.setActive(active()); }
 
+// «Ήσυχη» λειτουργία: χωρίς πλήκτρο για 20″, η σκηνή πέφτει στα 30 fps (οι αργές
+// κινήσεις δεν διαφέρουν, η GPU και η θερμοκρασία πέφτουν). Με το πρώτο πλήκτρο: 60.
+const IDLE_MS = 20000;
+let lastInput = performance.now();
+function wake() {
+  lastInput = performance.now();
+  if (!params.has('fps')) scene?.setFpsCap(60);
+}
+setInterval(() => {
+  if (!params.has('fps') && performance.now() - lastInput > IDLE_MS) scene?.setFpsCap(30);
+}, 2000);
+
 // ---------------------------------------------------------------- μέτρηση καρέ (stats)
 // Ρυθμός requestAnimationFrame του browser, ανεξάρτητα από τη 3D σκηνή.
 const rafMeter = { fps: 0, n: 0, t: performance.now() };
@@ -710,6 +722,7 @@ const homeFocus = () => $('.app[data-id="stremio"]') || $('.app');
 function restore() {
   if (!launching) return;
   launching = false;
+  wake();
   focus(homeFocus());
   document.body.classList.remove('launching');
   scene?.restore();
@@ -729,6 +742,7 @@ function enter() {
 }
 
 document.addEventListener('keydown', e => {
+  wake();
   if (launching && e.key !== 'Escape') return;
   if (settingsOpen) {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Backspace', 'BrowserBack'].includes(e.key)) {
@@ -757,6 +771,7 @@ document.addEventListener('mousemove', e => {
   const p = `${e.screenX},${e.screenY}`;
   if (lastMouse === null || lastMouse === p) { lastMouse = p; return; }
   lastMouse = p;
+  wake();
   const el = e.target.closest('.app') || e.target.closest('.focusable');
   if (el && el !== focused) focus(el);
 });

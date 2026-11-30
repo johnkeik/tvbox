@@ -136,6 +136,16 @@ phase_base_audio() {
   sudo loginctl enable-linger "$TV_USER"
 }
 
+phase_base_fan() {
+  log "Ανεμιστήρας (mbpfan)"
+  # Χωρίς έλεγχο ο ανεμιστήρας του Mac mini μένει στο ελάχιστο (CPU στους 90+°C).
+  apt_install mbpfan
+  if install_file "$REPO_DIR/config/mbpfan/mbpfan.conf" /etc/mbpfan.conf; then
+    sudo systemctl restart mbpfan
+  fi
+  sudo systemctl enable --now mbpfan
+}
+
 phase_base() {
   phase_base_hostname
   phase_base_apt
@@ -144,6 +154,7 @@ phase_base() {
   phase_base_wifi_driver
   phase_base_network
   phase_base_audio
+  phase_base_fan
 }
 
 # --------------------------------------------------------------------------
@@ -310,7 +321,9 @@ main() {
       graphics) phase_graphics ;;
       apps) phase_apps ;;
       launcher) phase_launcher ;;
-      *) echo "Άγνωστη φάση: $p" >&2; exit 1 ;;
+      *) # και μεμονωμένα βήματα, π.χ. ./install.sh base_fan
+         if declare -F "phase_$p" >/dev/null; then "phase_$p"
+         else echo "Άγνωστη φάση: $p" >&2; exit 1; fi ;;
     esac
   done
   log "Τέλος."

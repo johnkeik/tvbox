@@ -111,7 +111,7 @@ function holoColor(hex) {
 
 export function createScene(canvas, opts = {}) {
   const quality = opts.scale ?? 1;
-  const fpsCap = opts.fps ?? 60;
+  let fpsCap = opts.fps ?? 60;
 
   if (opts.accent) CYAN.set(opts.accent);
   if (opts.spark) WHITE.set(opts.spark);
@@ -528,6 +528,8 @@ export function createScene(canvas, opts = {}) {
   // ------------------------------------------------------------- API
   const api = {
     get fps() { return S.fps; },
+    // Όριο καρέ (π.χ. 30 όταν κανείς δεν πατά τίποτα, 60 στην αλληλεπίδραση).
+    setFpsCap(n) { fpsCap = n; },
     setApps(list) {
       for (const a of apps) appRoot.remove(a.group);
       apps = list.map(buildApp);

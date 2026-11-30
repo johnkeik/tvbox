@@ -45,7 +45,9 @@ PiP κάμερας και σελίδα τηλεκοντρόλ για κινητ�
 - Πλοήγηση: ↑/↓ σταθερή σειρά στάσεων (widgets, μετά κάθε εφαρμογή χωριστά),
   ←/→ μέσα στο widget, Enter ενέργεια. Η αρχική εστιάζει πάντα στο Stremio.
 - Μετρήσεις στην HD 4000 (1080p, πλήρες 3D, AA): 60 fps, Chrome ~70% ενός πυρήνα,
-  GPU Render ~75%. Η σκηνή σταματά όσο το μενού δεν έχει εστίαση.
+  GPU Render ~75%. Χωρίς πλήκτρο για 20″ πέφτει στα 30 fps (GPU ~39%, Chrome ~60%).
+  Η σκηνή σταματά όσο το μενού δεν έχει εστίαση.
+- `./install.sh <φάση>_<βήμα>` τρέχει ένα μόνο βήμα (π.χ. `base_fan`).
 
 ### Χρήσιμες εντολές στο Mac mini
 
@@ -172,6 +174,10 @@ systemd --user (linger):
   (solid-csd χωρίς compositor) → `config/gtk/stremio-gtk.css`. Ανοίγει μικρό και
   μετά μεγιστοποιείται → κανόνας Openbox `layer below` μέχρι να το φέρει το
   backend. Το Stremio διαβάζει `~/.config/mpv/mpv.conf` (`config/mpv/mpv.conf`).
+- **Ανεμιστήρας**: χωρίς έλεγχο μένει στις 1800 στροφές και η CPU έφτανε τους
+  92°C → `mbpfan` (`config/mbpfan/mbpfan.conf`, `./install.sh base_fan`). Με το
+  μενού (HUD) σε ηρεμία: ~70°C, ~4500 στροφές. Θερμοκρασία/στροφές:
+  `/sys/class/hwmon/hwmon1/temp1_input`, `/sys/devices/platform/applesmc.768/fan1_input`.
 - **Ήχος HDMI**: το WirePlumber προτιμά το αναλογικό (εσωτερικό ηχείο) λόγω
   προτεραιότητας → `config/wireplumber/51-tvbox-hdmi.conf` (`device.profile =
   output:hdmi-stereo`, `device.restore-profile = false`). Χωρίς TV πέφτει στο αναλογικό.
