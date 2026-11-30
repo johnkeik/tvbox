@@ -130,7 +130,7 @@ class Apps:
 
     def public(self):
         keys = ("id", "name", "icon", "color", "type")
-        return [{k: a.get(k) for k in keys} for a in self.apps]
+        return [{k: a.get(k) for k in keys} for a in self.apps if a.get("tile", True)]
 
     def command(self, app):
         if app["type"] == "url":
@@ -182,6 +182,8 @@ class Apps:
             if app["type"] == "internal":
                 return
             camstream.stop_all()  # το μενού κρύβεται· η κάμερα μένει ελεύθερη
+            if app_id != "spotify":
+                spotify_cmd("pause")  # εφαρμογή με ήχο → παύση της μουσικής (όχι αυτόματη συνέχεια)
             if self.current and self.current != app_id:
                 self._leave(self.current)
             self.current = app_id
@@ -574,6 +576,26 @@ def status():
             "cpu": cpu_percent(), "temp": cpu_temp()}
 
 
+# Spotify (επίσημος client, κρυφός στο παρασκήνιο· apps.yaml) μέσω MPRIS με το playerctl.
+SPOTIFY_FMT = "\t".join(["{{status}}", "{{xesam:title}}", "{{artist}}", "{{album}}",
+                         "{{mpris:artUrl}}", "{{mpris:length}}", "{{position}}"])
+
+
+def spotify_state():
+    out = run(["playerctl", "-p", "spotify", "metadata", "--format", SPOTIFY_FMT], timeout=3)
+    f = out.rstrip("\n").split("\t")
+    if len(f) < 7 or not f[1]:
+        return {"status": "Stopped"}
+    num = lambda v: int(v) // 1000 if v.isdigit() else 0   # μs → ms
+    return {"status": f[0], "title": f[1], "artist": f[2], "album": f[3], "art": f[4],
+            "length": num(f[5]), "position": num(f[6])}
+
+
+def spotify_cmd(action):
+    if action in ("play-pause", "pause", "play", "next", "previous"):
+        run(["playerctl", "-p", "spotify", action], timeout=3)
+
+
 def nm_split(line):
     """Χωρίζει γραμμή `nmcli -t` στα ':' που δεν είναι escaped."""
     return [f.replace("\\:", ":") for f in re.split(r"(?<!\\):", line)]
@@ -683,6 +705,8 @@ class Handler(BaseHTTPRequestHandler):
                                **volume_get()})
         if path == "/api/volume":
             return self._json(volume_get())
+        if path == "/api/spotify":
+            return self._json(spotify_state())
         if path == "/api/ui":
             return self._json(ui_seq)
         if path == "/api/wifi":
@@ -728,6 +752,10 @@ class Handler(BaseHTTPRequestHandler):
                 type_text(b.get("text", ""))
             elif path == "/api/volume":
                 return self._json(volume_set(b))
+            elif path == "/api/spotify":
+                spotify_cmd(b.get("action", ""))
+                time.sleep(0.3)   # να προλάβει το MPRIS να ενημερωθεί
+                return self._json(spotify_state())
             elif path == "/api/wifi/connect":
                 return self._json(wifi_connect(b))
             elif path == "/api/pip/toggle":

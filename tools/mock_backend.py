@@ -29,6 +29,7 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=ut
 APPS = [
     {"id": "stremio", "name": "Stremio", "icon": "stremio.svg", "color": "#6e4f72", "type": "command"},
     {"id": "youtube", "name": "YouTube", "icon": "youtube.svg", "color": "#a8432f", "type": "command"},
+    {"id": "spotify", "name": "Spotify", "icon": "spotify.svg", "color": "#3f7a5c", "type": "command"},
     {"id": "browser", "name": "Browser", "icon": "browser.svg", "color": "#4f6b78", "type": "command"},
     {"id": "cameras", "name": "Κάμερες", "icon": "camera.svg", "color": "#5e7a4c", "type": "command"},
     {"id": "cosmote", "name": "Cosmote TV", "icon": "tv.svg", "color": "#3f6f68", "type": "url"},
@@ -103,6 +104,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/state": lambda: {"current": None, "pip": False, "cameras": 1,
                                    "ip": "192.168.2.9", "port": 8080, **state},
             "/api/volume": lambda: state,
+            "/api/spotify": spotify,
             "/api/ui": lambda: ui_seq,
             "/api/status": status,
             "/api/weather": weather,
@@ -110,6 +112,14 @@ class Handler(BaseHTTPRequestHandler):
         }
         if path in api:
             return self._json(api[path]())
+        if path == "/mock/art.jpg":
+            data = CAM.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if path.startswith("/api/cam/"):
             return self._cam()
 
@@ -142,6 +152,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(state)
         if path == "/api/settings":
             ui_seq["settings"] += 1
+        if path == "/api/spotify":
+            a = body.get("action")
+            if a == "play-pause":
+                spot["status"] = "Paused" if spot["status"] == "Playing" else "Playing"
+            elif a == "pause" and spot["status"] == "Playing":
+                spot["status"] = "Paused"
+            elif a in ("next", "previous"):
+                spot["i"] = (spot["i"] + (1 if a == "next" else -1)) % len(TRACKS)
+                spot["t0"] = time.time()
+            return self._json(spotify())
         if path == "/api/wifi/connect":
             time.sleep(2)
             ok = body.get("password") != "wrong"
@@ -153,6 +173,22 @@ class Handler(BaseHTTPRequestHandler):
 
 
 ui_seq = {"settings": 0}
+
+# Spotify: SPOTIFY_OFF=1 → «δεν παίζει τίποτα».
+TRACKS = [("Blinding Lights", "The Weeknd", "After Hours", 200000),
+          ("Συννεφιασμένη Κυριακή", "Βασίλης Τσιτσάνης", "Τα Τραγούδια", 185000)]
+spot = {"status": "Playing", "i": 0, "t0": time.time() - 72}
+
+
+def spotify():
+    import os
+    if os.environ.get("SPOTIFY_OFF"):
+        return {"status": "Stopped"}
+    title, artist, album, length = TRACKS[spot["i"]]
+    pos = int((time.time() - spot["t0"]) * 1000) % length
+    return {"status": spot["status"], "title": title, "artist": artist, "album": album,
+            "art": "/mock/art.jpg", "length": length, "position": pos}
+
 
 WIFI = [{"ssid": "VODAFONE_2.4", "active": True, "signal": 72, "secure": True},
         {"ssid": "VODAFONE_2.4-5G", "active": False, "signal": 58, "secure": True},

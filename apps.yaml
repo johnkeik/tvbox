@@ -13,6 +13,7 @@
 #   maximize:  (προαιρετικό, true) μεγιστοποίηση μόλις εμφανιστεί το παράθυρο
 #   keep_alive:(προαιρετικό) με το Home ελαχιστοποιείται αντί να κλείσει
 #   background:(προαιρετικό) ξεκινά κρυφά με την εκκίνηση (π.χ. για cast)
+#   tile:      (προαιρετικό, true) false = χωρίς πλακίδιο στο μενού (μόνο παρασκήνιο)
 
 apps:
   - id: stremio
@@ -31,6 +32,18 @@ apps:
     type: command
     command: launcher/apps/youtube.sh
     window: 'tvbox-youtube'
+    keep_alive: true
+    background: true
+
+  # Spotify: ανοίγει κρυφό στην εκκίνηση (συσκευή Connect για το κινητό)· το πάνελ
+  # AUDIO · SPOTIFY το ελέγχει με playerctl.
+  - id: spotify
+    name: Spotify
+    icon: spotify.svg
+    color: "#3f7a5c"
+    type: command
+    command: launcher/apps/spotify.sh
+    window: 'spotify\.Spotify'
     keep_alive: true
     background: true
 

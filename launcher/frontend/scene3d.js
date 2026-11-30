@@ -63,6 +63,16 @@ function symbolGeometries(id) {
       s.moveTo(-.7, -.85); s.lineTo(1, 0); s.lineTo(-.7, .85); s.closePath();
       return [ext(s, .55)];
     }
+    case 'spotify': {                 // δίσκος με τρία «κύματα» ήχου
+      const ring = new THREE.TorusGeometry(.92, .07, 6, 40);
+      const arcs = [[.62, .12], [.47, -.18], [.34, -.44]].map(([r, y], i) => {
+        const a = new THREE.TorusGeometry(r, .075 - i * .01, 6, 24, Math.PI * .7);
+        a.rotateZ(Math.PI * .15);
+        a.translate(0, y - r * .55, 0);
+        return a;
+      });
+      return [ring, ...arcs];
+    }
     case 'stremio':                   // διαμάντι
       return [new THREE.OctahedronGeometry(1.05, 0)];
     case 'browser': {                 // υδρόγειος

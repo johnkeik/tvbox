@@ -44,8 +44,10 @@ PiP κάμερας και σελίδα τηλεκοντρόλ για κινητ�
 - Ρυθμίσεις (εφαρμογή «Ρυθμίσεις», `internal`): θέμα, ένταση, WiFi (υποσελίδα
   δικτύων· κωδικός σε πεδίο μέσα στη γραμμή, από πληκτρολόγιο ή το κείμενο του
   κινητού), κινητό (QR + URL, μη εστιάσιμη), ισχύς (διάλογος, προεπιλογή «Άκυρο»).
-- Πλοήγηση: ↑/↓ σταθερή σειρά στάσεων (widgets, μετά κάθε εφαρμογή χωριστά),
-  ←/→ μέσα στο widget, Enter ενέργεια. Η αρχική εστιάζει πάντα στο Stremio.
+- Πλοήγηση: ↑/↓ σταθερή σειρά σε κύκλο (`ORDER` στο `main.js`): Καιρός →
+  Κλιματιστικό → Εορτολόγιο → κάθε εφαρμογή χωριστά → Σύστημα → Σκηνές → Spotify
+  (εξώφυλλο = άνοιγμα Spotify, μετά πλήκτρα) → Κάμερα. ←/→ μέσα στο widget, Enter
+  ενέργεια. Η αρχική εστιάζει πάντα στο Stremio.
 - Μετρήσεις στην HD 4000 (1080p, πλήρες 3D, AA): 60 fps, Chrome ~70% ενός πυρήνα,
   GPU Render ~75%. Χωρίς πλήκτρο για 20″ πέφτει στα 30 fps (GPU ~39%, Chrome ~60%).
   Η σκηνή σταματά όσο το μενού δεν έχει εστίαση.
@@ -142,6 +144,13 @@ systemd --user (linger):
   αρχική· το backend κόβει τη ροή σε κάθε `launch`. Οι Tapo έχουν ακανόνιστα
   timestamps → `setpts=N/(15*TB)`. Το ffmpeg κολλάει σε γεμάτο pipe και αγνοεί
   SIGTERM → κλείσε πρώτα το stdout, μετά SIGKILL αν χρειαστεί.
+- **Spotify**: επίσημος client (`spotify-client` από repository.spotify.com,
+  `./install.sh apps_spotify`, κλειδί repo στο `SPOTIFY_KEY_ID`, λήγει 2027-02).
+  Ξεκινά κρυφός (`background`, `keep_alive`) και φαίνεται ως συσκευή Connect με το
+  hostname· έχει και πλακίδιο. Πάνελ μέσω MPRIS: `/api/spotify` (GET κατάσταση,
+  POST `action` play-pause/next/previous) → `playerctl -p spotify`. Κάθε `launch`
+  άλλης εφαρμογής κάνει παύση. Το **spotifyd/librespot δεν παίζει** (η Spotify
+  αρνείται τα κλειδιά ήχου: «error audio key 0 1», librespot #1649).
 - **Κάμερες**: `launcher/cameras/cam.sh <n> <hd|sd> <full|left|right|pip>`
   (mpv, VA-API, low-latency, `--untimed`, loop επανασύνδεσης· exit 0 = ο χρήστης
   το έκλεισε). Γεωμετρία από `xdotool getdisplaygeometry`, ώστε να ανοίγει
@@ -194,6 +203,11 @@ systemd --user (linger):
   Η προειδοποίηση «Unpatched return thunk» είναι ακίνδυνη.
 - Tapo: χρειάζεται «Λογαριασμός κάμερας» από την εφαρμογή (όχι ο λογαριασμός
   TP-Link). Ο ήχος τους έχει ακανόνιστα timestamps → `--untimed --video-sync=desync`.
+- **Χωρίς σήμα HDMI μετά από επανεκκίνηση** (μία φορά, 2026-12-01): το X έβλεπε
+  την έξοδο συνδεδεμένη στα 1080p@60, η TV όχι. Λύθηκε με `xrandr --output HDMI3
+  --off` και ξανά `--mode 1920x1080 --rate 60 --primary`. Αν ξανασυμβεί → στο `display.sh`.
+- Πεδίο κωδικού στο μενού: `type=text` με `-webkit-text-security`· με
+  `type=password` ο Chrome βγάζει «αποθήκευση κωδικού» που δεν κλείνει με τηλεκοντρόλ.
 - `rsync` από το Mac δεν κρατά το executable bit αν λείπει τοπικά· τα scripts
   πρέπει να είναι `chmod +x` στο repo.
 

@@ -290,8 +290,33 @@ phase_apps_stremio() {
     "$home/.var/app/com.stremio.Stremio/config/gtk-4.0/gtk.css" 644 "$TV_USER" || true
 }
 
+# Spotify: επίσημος client (repository.spotify.com). Τρέχει κρυφός στο παρασκήνιο
+# (apps.yaml: background) ως συσκευή Spotify Connect· το μενού τον ελέγχει με
+# playerctl (MPRIS). Το spotifyd/librespot δεν παίζει: η Spotify αρνείται τα κλειδιά ήχου.
+# Το κλειδί του repo αλλάζει (λήγει 2027-02): το νέο ID φαίνεται στην υπογραφή του
+# https://repository.spotify.com/dists/stable/InRelease.
+SPOTIFY_KEY_ID=5384CE82BA52C83A
+phase_apps_spotify() {
+  log "Spotify (επίσημο apt repo)"
+  local key=/etc/apt/keyrings/spotify.gpg
+  local list=/etc/apt/sources.list.d/spotify.list
+  if ! gpg --show-keys "$key" 2>/dev/null | grep -q "$SPOTIFY_KEY_ID"; then
+    sudo install -d -m 755 /etc/apt/keyrings
+    curl -fsSL "https://download.spotify.com/debian/pubkey_$SPOTIFY_KEY_ID.gpg" \
+      | sudo gpg --dearmor --yes -o "$key"
+    sudo chmod 644 "$key"
+  fi
+  local line="deb [arch=amd64 signed-by=$key] https://repository.spotify.com stable non-free"
+  if [[ "$(cat "$list" 2>/dev/null)" != "$line" ]]; then
+    echo "$line" | sudo tee "$list" >/dev/null
+    sudo apt-get update -q
+  fi
+  apt_install spotify-client playerctl
+}
+
 phase_apps() {
   phase_apps_stremio
+  phase_apps_spotify
 }
 
 # --------------------------------------------------------------------------

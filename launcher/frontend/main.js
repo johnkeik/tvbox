@@ -666,22 +666,45 @@ function acStep(d) {
   ac.temp = Math.min(ac.max, Math.max(ac.min, ac.temp + d));
   renderAC();
 }
-function buildWave() {
-  const w = $('#wave');
-  for (let i = 0; i < 42; i++) {
-    const b = document.createElement('i');
-    b.style.setProperty('--h', `${30 + Math.round(Math.abs(Math.sin(i * 1.7)) * 70)}%`);
-    b.style.animationDelay = `-${(i * .137 % 1.1).toFixed(2)}s`;
-    w.appendChild(b);
-  }
-}
-function toggleMusic() {
-  const play = $('#music .play');
-  const playing = play.dataset.icon === 'play';
-  play.dataset.icon = playing ? 'pause' : 'play';
-  play.innerHTML = svgIcon(play.dataset.icon);
+// Spotify Connect (spotifyd στο tvbox): κατάσταση από το /api/spotify (MPRIS).
+// Η πρόοδος προχωρά τοπικά ανάμεσα στις ερωτήσεις.
+let spot = { status: 'Stopped' }, spotAt = 0;
+const mmss = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+
+function renderSpotify(s) {
+  spot = s;
+  spotAt = performance.now();
+  const on = s.status === 'Playing' || s.status === 'Paused';
+  const playing = s.status === 'Playing';
   $('#music').classList.toggle('playing', playing);
+  $('#music').classList.toggle('has-track', on);
+  const play = $('#music .play');
+  const icon = playing ? 'pause' : 'play';
+  if (play.dataset.icon !== icon) { play.dataset.icon = icon; play.innerHTML = svgIcon(icon); }
+  $('#m-title').textContent = on ? s.title : 'Δεν παίζει τίποτα';
+  $('#m-sub').textContent = on ? [s.artist, s.album].filter(Boolean).join(' · ') : 'Συσκευή: TV Σαλόνι';
+  const img = $('#m-art');
+  if (on && s.art) {
+    if (img.getAttribute('src') !== s.art) img.src = s.art;
+    img.hidden = false;
+  } else img.hidden = true;
+  renderSpotProgress();
 }
+function renderSpotProgress() {
+  const on = spot.status === 'Playing' || spot.status === 'Paused';
+  const len = spot.length || 0;
+  const pos = !on ? 0 : Math.min(len, spot.position + (spot.status === 'Playing' ? performance.now() - spotAt : 0));
+  $('#m-bar').style.width = len ? (pos / len * 100).toFixed(2) + '%' : '0%';
+  $('#m-time').textContent = on && len ? `${mmss(pos)} / ${mmss(len)}` : '';
+}
+async function loadSpotify() {
+  if (!active() || launching) return;
+  try { renderSpotify(await api('spotify')); } catch { /* */ }
+}
+async function spotifyCmd(action) {
+  try { renderSpotify(await api('spotify', { action })); } catch { /* */ }
+}
+function toggleMusic() { tap($('#music .play')); return spotifyCmd('play-pause'); }
 
 // ---------------------------------------------------------------- κάμερα
 // MJPEG από το backend (μόνο 127.0.0.1), διαβάζεται με fetch και ζωγραφίζεται σε canvas.
@@ -789,11 +812,12 @@ async function initCam() {
 }
 
 // ---------------------------------------------------------------- πλοήγηση
-// ↑/↓: από στάση σε στάση, με σταθερή σειρά (κυκλικά). Κάθε εφαρμογή είναι
-//      δική της στάση: … → Εορτολόγιο → Stremio → YouTube → … → Ρυθμίσεις → Σύστημα → Καιρός.
+// ↑/↓: από στάση σε στάση, με σταθερή σειρά σε κύκλο γύρω από την οθόνη (↓ = επόμενη):
+//      Καιρός → Κλιματιστικό → Εορτολόγιο → εφαρμογές (μία-μία) → Σύστημα → Σκηνές →
+//      Spotify (εξώφυλλο, πλήκτρα) → Κάμερα → Καιρός.
 // ←/→: μέσα στο widget (θερμοκρασία, σκηνή, μέρα πρόγνωσης…)· στις εφαρμογές, η διπλανή.
 // Enter: η κύρια ενέργεια.
-const ORDER = ['weather', 'cam', 'ac', 'music', 'scenes', 'feast', 'apps', 'sys'];
+const ORDER = ['weather', 'ac', 'feast', 'apps', 'sys', 'scenes', 'music', 'cam'];
 let focused = null;      // η στάση με την εστίαση (widget ή εφαρμογή)
 
 const navItems = () => ORDER.flatMap(id => id === 'apps' ? $$('.app') : [$('#' + id)])
@@ -821,10 +845,32 @@ function leave(el) {
   if (el.id === 'feast' && ndOff) { ndOff = 0; renderNamedays(); }
 }
 
+// Το πάνελ μουσικής έχει δύο στάσεις: εξώφυλλο (Enter → Spotify σε πλήρη οθόνη)
+// και πλήκτρα (←/→ κομμάτι, Enter αναπαραγωγή).
+let musicPart = 'controls';
+function setMusicPart(p) {
+  musicPart = p;
+  $('#music').classList.toggle('on-art', p === 'art');
+  $('#music .hint').innerHTML = p === 'art'
+    ? '<b>Enter</b> άνοιγμα Spotify'
+    : '<b>←/→</b> κομμάτι · <b>Enter</b> αναπαραγωγή';
+}
+
 function moveVertical(d) {
+  if (focused?.id === 'music') {
+    if (d < 0 && musicPart === 'controls') return setMusicPart('art');
+    if (d > 0 && musicPart === 'art') return setMusicPart('controls');
+  }
   const items = navItems();
   const i = items.indexOf(focused);
-  focus(items[(i + d + items.length) % items.length]);
+  const next = items[(i + d + items.length) % items.length];
+  if (next?.id === 'music') setMusicPart(d > 0 ? 'art' : 'controls');
+  focus(next);
+}
+
+function openSpotify() {
+  const el = $('.app[data-id="spotify"]');
+  if (el) launch(el);
 }
 
 function tap(el) {          // σύντομη «λάμψη» σε κουμπί που πατήθηκε
@@ -854,7 +900,9 @@ async function horizontal(d) {
       ndOff = Math.min(30, Math.max(-30, ndOff + d));
       return renderNamedays();
     case 'music':
-      return tap($(d < 0 ? '#music [data-icon="prev"]' : '#music [data-icon="next"]'));
+      if (musicPart === 'art') return;
+      tap($(d < 0 ? '#music [data-icon="prev"]' : '#music [data-icon="next"]'));
+      return spotifyCmd(d < 0 ? 'previous' : 'next');
     case 'cam':
       if (cam.count < 2) return;
       cam.n = (cam.n - 1 + d + cam.count) % cam.count + 1;
@@ -941,7 +989,7 @@ function enter() {
   switch (focused?.id) {
     case 'cam': return launch(focused);
     case 'ac': $('#ac').classList.toggle('on'); return renderAC();
-    case 'music': return toggleMusic();
+    case 'music': return musicPart === 'art' ? openSpotify() : toggleMusic();
     case 'sys': return api('volume', { mute: 'toggle' })
       .then(v => gauge('g-vol', v.muted ? 0 : v.volume / 100, v.muted ? 'MUTE' : v.volume + '%'));
   }
@@ -985,12 +1033,14 @@ document.addEventListener('click', e => {
   const sc = e.target.closest('[data-scene]');
   if (sc) { focus($('#scenes')); $$('[data-scene]').forEach(x => x.classList.toggle('active', x === sc)); return; }
   const el = e.target.closest('.focusable');
+  if (el?.id === 'music') setMusicPart(e.target.closest('.art') ? 'art' : 'controls');
   if (el) { focus(el); enter(); }
 });
 
 // Όταν το μενού ξαναέρχεται μπροστά (Home): αντίστροφη μετάβαση.
 function onShow() {
   if (active() && launching) restore();
+  loadSpotify();
   syncScene();
   cam.sync();
 }
@@ -1012,7 +1062,9 @@ setInterval(async () => {
 
 // ---------------------------------------------------------------- εκκίνηση
 paintIcons();
-buildWave();
+loadSpotify();
+setInterval(loadSpotify, 2000);
+setInterval(renderSpotProgress, 1000);
 renderAC();
 tick(); greet();
 setInterval(tick, 1000);
