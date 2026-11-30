@@ -770,6 +770,100 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"ok": True})
 
 
+# --------------------------------------------------------------------------
+# Ρυθμός ανανέωσης: ίδιος με το βίντεο που παίζει (24p → 23,98 Hz κ.λπ.),
+# αλλιώς 60 Hz. Με 24 καρέ σε 60 Hz κάθε καρέ μένει εναλλάξ 3 και 2 ανανεώσεις
+# (3:2 pulldown) και οι ταινίες «κομπιάζουν». Ο Chrome (μενού) θέλει 60 Hz.
+# Τα fps έρχονται από το mpv του Stremio (input-ipc-server στο config/mpv/mpv.conf).
+# --------------------------------------------------------------------------
+
+MPV_SOCK = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "stremio" / "mpv.sock"
+VIDEO_MODE = os.environ.get("TVBOX_MODE", "1920x1080")
+DEFAULT_RATE = "60.00"
+# fps βίντεο → ρυθμός οθόνης (όπως τον γράφει το xrandr)
+RATE_FOR_FPS = [(23.976, "23.98"), (24.0, "24.00"), (25.0, "50.00"), (29.97, "59.94"),
+                (30.0, "60.00"), (50.0, "50.00"), (59.94, "59.94"), (60.0, "60.00")]
+
+
+def mpv_get(prop):
+    """Ιδιότητα του mpv του Stremio (JSON IPC), ή None."""
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(1)
+            s.connect(str(MPV_SOCK))
+            s.sendall(json.dumps({"command": ["get_property", prop], "request_id": 7}).encode() + b"\n")
+            buf = b""
+            while True:
+                chunk = s.recv(4096)
+                if not chunk:
+                    return None
+                buf += chunk
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    msg = json.loads(line)
+                    if msg.get("request_id") == 7:
+                        return msg.get("data") if msg.get("error") == "success" else None
+    except (OSError, ValueError):
+        return None
+
+
+class Refresh:
+    def __init__(self):
+        self.want = None
+        self.count = 0
+
+    @staticmethod
+    def output():
+        """(έξοδος, τρέχων ρυθμός, διαθέσιμοι ρυθμοί) για τη λειτουργία VIDEO_MODE."""
+        name = None
+        for line in run(["xrandr", "--current"]).splitlines():
+            if " connected" in line:
+                name = line.split()[0]
+            elif name and line.split()[:1] == [VIDEO_MODE]:
+                rates = re.findall(r"([\d.]+)(\*?)\+?", line.split(None, 1)[1])
+                cur = next((r for r, star in rates if star), None)
+                return name, cur, [r for r, _ in rates]
+        return None, None, []
+
+    @staticmethod
+    def target():
+        # Το Stremio κλείνει με το Home (δεν είναι keep_alive): αν το mpv του παίζει
+        # αρχείο, είναι μπροστά. (Όχι apps.current: χάνεται σε επανεκκίνηση του backend.)
+        if mpv_get("idle-active") is False:
+            fps = mpv_get("container-fps")
+            if isinstance(fps, (int, float)):
+                for f, rate in RATE_FOR_FPS:
+                    if abs(fps - f) < 0.02:
+                        return rate
+        return DEFAULT_RATE
+
+    def tick(self):
+        name, cur, rates = self.output()
+        if not name or cur is None:
+            return
+        want = self.target()
+        if want not in rates:
+            want = DEFAULT_RATE if DEFAULT_RATE in rates else cur
+        if abs(float(want) - float(cur)) < 0.005:
+            self.want, self.count = None, 0
+            return
+        # Για βίντεο: ίδιος στόχος σε 2 γύρους (≈4 s), ώστε να μη μαυρίζει η οθόνη
+        # σε κάθε σύντομη παύση. Για επιστροφή στα 60 Hz (μενού): αμέσως.
+        if want != self.want:
+            self.want, self.count = want, 0
+        self.count += 1
+        if self.count < (1 if want == DEFAULT_RATE else 2):
+            return
+        log(f"refresh: {cur} → {want} Hz ({name})")
+        run(["xrandr", "--output", name, "--mode", VIDEO_MODE, "--rate", want])
+        # Ο Chrome (μενού) δεν παίρνει πάντα τον νέο ρυθμό από την αλλαγή λειτουργίας
+        # (έμενε στα ~25 fps μετά από 23,98 → 60 Hz). Ένα δεύτερο γεγονός RandR λίγο
+        # μετά, η επαναδήλωση της primary, τον κάνει να τον ξαναδιαβάσει.
+        time.sleep(1.5)
+        run(["xrandr", "--output", name, "--primary"])
+        self.want, self.count = None, 0
+
+
 def background_loop():
     started = False
     while True:
@@ -779,6 +873,7 @@ def background_loop():
                 started = True
             if started:
                 cast.tick()
+                refresh.tick()
                 if pip.active():
                     raise_pip()
         except Exception as e:  # noqa: BLE001 — ο βρόχος δεν πρέπει να πεθάνει
@@ -790,6 +885,7 @@ LOGDIR = Path.home() / ".local/share/tvbox"
 LOGDIR.mkdir(parents=True, exist_ok=True)
 apps = Apps()
 cast = Cast()
+refresh = Refresh()
 pip = Pip()
 camstream = CamStream()
 weather = Weather()

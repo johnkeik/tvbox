@@ -153,6 +153,15 @@ systemd --user (linger):
   (CSS και WebGL) έπεφτε στα ~24 fps αντί για 60. Μια φορά βρέθηκε και η έξοδος
   στα 23,98 Hz (μάλλον μετά από επανασύνδεση/αλλαγή οθόνης)· το `display.sh`
   τρέχει μόνο στην εκκίνηση. Έλεγχος: `xrandr | grep -E "primary|\*"`.
+- **Αυτόματος ρυθμός ανανέωσης** (`Refresh` στο backend, βρόχος 2 s): όσο το mpv
+  του Stremio παίζει (JSON IPC, `input-ipc-server` στο `config/mpv/mpv.conf`), η
+  έξοδος παίρνει τον ρυθμό του βίντεο (23,976 → 23,98 Hz, 25 → 50, 29,97 → 59,94),
+  αλλιώς 60 Hz. 24p σε 60 Hz = 3:2 pulldown, οι ταινίες «κομπιάζουν». Μετά από
+  κάθε αλλαγή ξαναδηλώνεται η primary, αλλιώς ο Chrome έμενε στα ~25 fps.
+  Στην LG: Filmmaker Mode (χωρίς TruMotion) → `audio-delay=0`.
+- Το Stremio χάνει ~1 καρέ / 8 s (παρουσιάζει 23,85 αντί 23,976 fps· ίδιο με
+  `video-sync=audio` και `display-resample`). Αιτία το GTK4 χωρίς compositor·
+  πιθανή λύση compositor με vsync (picom), δεν δοκιμάστηκε.
 - **HD 4000 μέσω HDMI: 4K/ultrawide μόνο στα 30 Hz** → ασυνεχές βίντεο. Η
   έξοδος κλειδώνεται σε 1080p@60 (`launcher/display.sh`)· η LG κάνει upscaling.
 - **Tearing** (οριζόντιες γραμμές): ο `modesetting` δεν έχει TearFree →
