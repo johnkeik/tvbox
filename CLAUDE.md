@@ -27,6 +27,26 @@ PiP κάμερας και σελίδα τηλεκοντρόλ για κινητ�
 - **Αλλαγές δικτύου** (NetworkManager, WiFi): η σύνδεσή μας περνάει από WiFi.
   Πες πρώτα το σχέδιο· η νέα σύνδεση επαληθεύεται πριν πειραχτεί η παλιά.
 
+### Νέο UI (HUD, υπό δοκιμή)
+
+- `launcher/frontend-next/`: redesign της αρχικής (three.js, `frontend-next/vendor/three.module.min.js`
+  r170, MIT· γραμματοσειρά Jura, OFL). Ό,τι λείπει από εκεί (fonts, data, icons)
+  έρχεται από το `launcher/frontend/`.
+- Τοπικά: `python3 tools/mock_backend.py` → http://127.0.0.1:8090/ (παλιό UI στο
+  `/old/`, ψεύτικη κάμερα `tools/mock/cam.jpg`). Παράμετροι URL: `?focus=<id>`,
+  `?theme=espresso|amber|titanium`, `?settings=1`, `?stats=1`, `?q=`, `?fps=`, `?aa=0`,
+  `?gl=0`, `?nohud=1`, `?t=`, `?nofocus=1`. Στιγμιότυπα: headless Chrome με
+  `--use-angle=swiftshader --enable-unsafe-swiftshader --virtual-time-budget=25000`.
+- Στην TV: πάντα στο `/next/`. Το `~/.config/tvbox/ui` με «next» το βάζει στο `/`
+  (μενού)· επιπλέον λέξεις γίνονται παράμετροι, π.χ. `next stats` (fps πάνω δεξιά
+  και κάθε 5″ στο log: `journalctl --user -u tvbox-backend | grep ui:`). Επιστροφή
+  στο παλιό: σβήσε το αρχείο. Μετά από αλλαγή, ξαναφόρτωσε το μενού:
+  `kill $(pgrep -o -f "[c]lass=tvbox-launcher")` (το kiosk.sh το ξανανοίγει).
+- Πλοήγηση: ↑/↓ σταθερή σειρά στάσεων (widgets, μετά κάθε εφαρμογή χωριστά),
+  ←/→ μέσα στο widget, Enter ενέργεια. Η αρχική εστιάζει πάντα στο Stremio.
+- Μετρήσεις στην HD 4000 (1080p, πλήρες 3D, AA): 60 fps, Chrome ~70% ενός πυρήνα,
+  GPU Render ~75%. Η σκηνή σταματά όσο το μενού δεν έχει εστίαση.
+
 ### Χρήσιμες εντολές στο Mac mini
 
 ```sh
@@ -128,6 +148,11 @@ systemd --user (linger):
 
 - **Σχόλια XML στο `rc.xml` δεν επιτρέπεται να περιέχουν `--`** (π.χ. ονόματα
   flags). Το Openbox βγάζει διάλογο σφάλματος στην TV. Πάντα `xmllint --noout`.
+- **Primary = η συνδεδεμένη έξοδος** (`display.sh`). Αλλιώς primary μένει η
+  αποσυνδεδεμένη DP1 και ο Chrome παίρνει λάθος ρυθμό ανανέωσης: όλο το μενού
+  (CSS και WebGL) έπεφτε στα ~24 fps αντί για 60. Μια φορά βρέθηκε και η έξοδος
+  στα 23,98 Hz (μάλλον μετά από επανασύνδεση/αλλαγή οθόνης)· το `display.sh`
+  τρέχει μόνο στην εκκίνηση. Έλεγχος: `xrandr | grep -E "primary|\*"`.
 - **HD 4000 μέσω HDMI: 4K/ultrawide μόνο στα 30 Hz** → ασυνεχές βίντεο. Η
   έξοδος κλειδώνεται σε 1080p@60 (`launcher/display.sh`)· η LG κάνει upscaling.
 - **Tearing** (οριζόντιες γραμμές): ο `modesetting` δεν έχει TearFree →

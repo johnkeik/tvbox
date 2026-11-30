@@ -1,0 +1,823 @@
+// tvbox HUD: δεδομένα, χωρική πλοήγηση με βελάκια/Enter/Esc και σύνδεση με τη 3D σκηνή.
+//
+// Παράμετροι δοκιμής στο URL:
+//   ?t=2026-11-28T18:45   ψεύτικη ώρα          ?nofocus=1  κάμερα/3D χωρίς εστίαση παραθύρου
+//   ?q=0.75               ανάλυση 3D (×)       ?fps=30     όριο καρέ 3D
+//   ?aa=0                 χωρίς antialiasing   ?stats=1    fps στην επάνω γραμμή
+//   ?gl=0                 χωρίς WebGL (εφεδρική εμφάνιση)
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+const api = async (path, body) => {
+  const opt = body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  };
+  const r = await fetch('/api/' + path, opt);
+  return r.json();
+};
+
+function toast(msg, ms = 2500) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+const params = new URLSearchParams(location.search);
+// παράμετροι από το backend (~/.config/tvbox/ui), για δοκιμές στην TV χωρίς αλλαγή URL
+for (const w of (document.body.dataset.ui || '').split(/\s+/).filter(Boolean)) {
+  const [k, v = '1'] = w.split('=');
+  params.set(k, v);
+}
+if (params.has('nohud')) document.body.classList.add('nohud');   // δοκιμή: μόνο η 3D σκηνή
+const timeOffset = params.has('t') ? new Date(params.get('t')) - Date.now() : 0;
+const now = () => new Date(Date.now() + timeOffset);
+const active = () => !document.hidden && (document.hasFocus() || params.has('nofocus'));
+
+// ---------------------------------------------------------------- θέματα
+// Τα χρώματα κάθε θέματος είναι στο hud.css ([data-theme]). Η επιλογή μένει στον
+// browser του μενού (localStorage). Για δοκιμές: ?theme=espresso
+const THEMES = [
+  { id: 'holo', name: 'Ολόγραμμα', a: '#5fe3ff', b: '#0b1a2b' },
+  { id: 'espresso', name: 'Espresso', a: '#e3a96b', b: '#2b1d14' },
+  { id: 'amber', name: 'Κεχριμπάρι', a: '#ffb547', b: '#1d1b18' },
+  { id: 'titanium', name: 'Τιτάνιο', a: '#dfe7ef', b: '#1b1e23' },
+];
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* χωρίς αποθήκευση */ } },
+};
+let theme = THEMES.find(t => t.id === (params.get('theme') || store.get('tvbox-theme'))) || THEMES[0];
+
+function themeColors() {
+  const cs = getComputedStyle(document.documentElement);
+  return { accent: cs.getPropertyValue('--cy').trim(), spark: cs.getPropertyValue('--spark').trim() };
+}
+function applyTheme(t, save = true) {
+  theme = t;
+  if (t.id === 'holo') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = t.id;
+  const c = themeColors();
+  scene?.setTheme(c.accent, c.spark);
+  if (save) store.set('tvbox-theme', t.id);
+  renderThemes();
+}
+
+// ---------------------------------------------------------------- 3D
+let scene = null;
+applyTheme(theme, false);
+async function initScene() {
+  if (params.get('gl') === '0') throw new Error('gl=0');
+  const { createScene } = await import('./scene3d.js');
+  scene = createScene($('#gl'), {
+    scale: params.has('q') ? +params.get('q') : 1,
+    fps: params.has('fps') ? +params.get('fps') : 60,
+    antialias: params.get('aa') !== '0',
+    timeOffset,
+    ...themeColors(),
+  });
+}
+
+// ---------------------------------------------------------------- ρυθμίσεις
+// Πρώτη μορφή: θέμα και ένταση. (WiFi, τηλεκοντρόλ, επανεκκίνηση: στη μεταφορά.)
+let settingsOpen = false;
+let sRow = 0;
+
+function renderThemes() {
+  const box = $('#themes');
+  if (!box) return;
+  if (!box.children.length) {
+    for (const t of THEMES) {
+      const el = document.createElement('div');
+      el.className = 'swatch';
+      el.dataset.theme = t.id;
+      el.style.setProperty('--a', t.a);
+      el.style.setProperty('--b', t.b);
+      el.innerHTML = '<i></i><span></span>';
+      el.querySelector('span').textContent = t.name;
+      box.appendChild(el);
+    }
+  }
+  for (const el of box.children) el.classList.toggle('on', el.dataset.theme === theme.id);
+}
+
+function renderSettingsVolume(v) {
+  $('#s-vol-bar').style.width = (v.muted ? 0 : v.volume) + '%';
+  $('#s-vol').textContent = v.muted ? 'MUTE' : v.volume + '%';
+  gauge('g-vol', v.muted ? 0 : v.volume / 100, v.muted ? 'MUTE' : v.volume + '%');
+}
+
+function renderSettingsRows() {
+  $$('#settings .srow').forEach((r, i) => r.classList.toggle('sel', i === sRow));
+}
+
+async function openSettings() {
+  settingsOpen = true;
+  sRow = 0;
+  renderThemes();
+  renderSettingsRows();
+  document.body.classList.add('settings-open');
+  scene?.dim(true);
+  scene?.focus($('#settings'));
+  cam.sync();
+  try { renderSettingsVolume(await api('volume')); } catch { /* */ }
+}
+
+function closeSettings() {
+  settingsOpen = false;
+  document.body.classList.remove('settings-open');
+  scene?.dim(false);
+  syncInner();
+  cam.sync();
+}
+
+async function settingsKey(k) {
+  const rows = $$('#settings .srow');
+  const row = rows[sRow].dataset.row;
+  const d = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0;
+  if (k === 'ArrowUp' || k === 'ArrowDown') {
+    sRow = (sRow + (k === 'ArrowUp' ? -1 : 1) + rows.length) % rows.length;
+    return renderSettingsRows();
+  }
+  if (k === 'Escape' || k === 'Backspace' || k === 'BrowserBack') return closeSettings();
+  if (row === 'theme' && d) {
+    const i = THEMES.indexOf(theme);
+    return applyTheme(THEMES[(i + d + THEMES.length) % THEMES.length]);
+  }
+  if (row === 'volume' && d) return renderSettingsVolume(await api('volume', { delta: 5 * d }));
+  if (row === 'volume' && k === 'Enter') return renderSettingsVolume(await api('volume', { mute: 'toggle' }));
+}
+function syncScene() { scene?.setActive(active()); }
+
+// ---------------------------------------------------------------- μέτρηση καρέ (stats)
+// Ρυθμός requestAnimationFrame του browser, ανεξάρτητα από τη 3D σκηνή.
+const rafMeter = { fps: 0, n: 0, t: performance.now() };
+if (params.has('stats')) {
+  const loop = now => {
+    rafMeter.n++;
+    if (now - rafMeter.t >= 1000) { rafMeter.fps = rafMeter.n * 1000 / (now - rafMeter.t); rafMeter.n = 0; rafMeter.t = now; }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------- ώρα
+function tick() {
+  const d = now();
+  const hm = d.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const hms = d.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const date = d.toLocaleDateString('el-GR', { weekday: 'long', day: 'numeric', month: 'long' });
+  for (const el of $$('[data-clock]')) if (el.textContent !== hm) el.textContent = hm;
+  for (const el of $$('[data-clock-s]')) el.textContent = hms;
+  for (const el of $$('[data-date]')) if (el.textContent !== date) el.textContent = date;
+  if (params.has('stats')) {
+    const fps = scene ? scene.fps : rafMeter.fps;
+    $('#top-sys').textContent = `FPS · ${fps.toFixed(0)}`;
+    // κάθε 5″ και στο log του backend (journalctl --user -u tvbox-backend)
+    if (d.getSeconds() % 5 === 0 && active()) {
+      api('log', { tag: params.get('tag') || '', fps: +fps.toFixed(1), raf: +rafMeter.fps.toFixed(1), gl: !!scene, q: params.get('q') || '1', aa: params.get('aa') || '1',
+                   fpsCap: params.get('fps') || '60', w: innerWidth, h: innerHeight, dpr: devicePixelRatio }).catch(() => {});
+    }
+  }
+}
+
+function greet() {
+  const h = now().getHours();
+  $('#greet').textContent = h < 5 ? 'Καληνύχτα' : h < 12 ? 'Καλημέρα' : h < 18 ? 'Καλό απόγευμα' : 'Καλησπέρα';
+}
+
+// ---------------------------------------------------------------- εικονίδια
+const ICONS = {
+  power: '<path d="M12 3v8M7.1 6.1a7.5 7.5 0 1 0 9.8 0"/>',
+  snow: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 6l2.5-1.5M9.5 19.5 12 18l2.5 1.5"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
+  fan: '<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4C11 6 12.5 3 15 3.5s2 4.5-1.4 7.4M13.6 12c4.4-1 7.4.5 6.9 3s-4.5 2-7.4-1.4M12 13.6c1 4.4-.5 7.4-3 6.9s-2-4.5 1.4-7.4M10.4 12C6 13 3 11.5 3.5 9s4.5-2 7.4 1.4"/>',
+  prev: '<path d="M6 5v14M19 5.5 9 12l10 6.5z" fill="currentColor"/>',
+  next: '<path d="M18 5v14M5 5.5 15 12 5 18.5z" fill="currentColor"/>',
+  play: '<path d="M7 4.5v15L19.5 12z" fill="currentColor" stroke="none"/>',
+  pause: '<path d="M7 4.5h3.5v15H7zM13.5 4.5H17v15h-3.5z" fill="currentColor" stroke="none"/>',
+  film: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>',
+  moon: '<path d="M19 14.6A7.4 7.4 0 0 1 9.4 5a7.4 7.4 0 1 0 9.6 9.6z"/>',
+  sunrise: '<path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 4v4M9.5 6 12 3.5 14.5 6M4.6 11.4l1.5 1.1M19.4 11.4l-1.5 1.1"/>',
+  flower: '<circle cx="12" cy="12" r="2.4"/><path d="M12 9.6C10.5 6.5 10.8 4 12 3c1.2 1 1.5 3.5 0 6.6M14.4 12c3.1-1.5 5.6-1.2 6.6 0-1 1.2-3.5 1.5-6.6 0M12 14.4c1.5 3.1 1.2 5.6 0 6.6-1.2-1-1.5-3.5 0-6.6M9.6 12C6.5 13.5 4 13.2 3 12c1-1.2 3.5-1.5 6.6 0"/>',
+  away: '<path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"/><path d="M10 19v-4.5h4V19"/>',
+};
+const svgIcon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
+function paintIcons(root = document) {
+  for (const el of $$('[data-icon]', root)) {
+    if (el.querySelector('svg')) continue;
+    el.insertAdjacentHTML('afterbegin', svgIcon(el.dataset.icon));
+  }
+}
+
+// ---------------------------------------------------------------- καιρός
+const WMO = {
+  0: 'Αίθριος', 1: 'Κυρίως αίθριος', 2: 'Λίγα σύννεφα', 3: 'Συννεφιά',
+  45: 'Ομίχλη', 48: 'Ομίχλη με πάχνη',
+  51: 'Ψιχάλες', 53: 'Ψιχάλες', 55: 'Πυκνές ψιχάλες', 56: 'Παγωμένες ψιχάλες', 57: 'Παγωμένες ψιχάλες',
+  61: 'Ασθενής βροχή', 63: 'Βροχή', 65: 'Δυνατή βροχή', 66: 'Παγωμένη βροχή', 67: 'Παγωμένη βροχή',
+  71: 'Λίγο χιόνι', 73: 'Χιονόπτωση', 75: 'Πυκνή χιονόπτωση', 77: 'Χιονόνερο',
+  80: 'Μπόρες', 81: 'Μπόρες', 82: 'Ισχυρές μπόρες', 85: 'Χιονοπτώσεις', 86: 'Πυκνές χιονοπτώσεις',
+  95: 'Καταιγίδα', 96: 'Καταιγίδα με χαλάζι', 99: 'Καταιγίδα με χαλάζι',
+};
+function wmoKind(c) {
+  if (c === 0) return 'clear';
+  if (c <= 2) return 'partly';
+  if (c === 3) return 'cloud';
+  if (c <= 48) return 'fog';
+  if (c <= 57) return 'drizzle';
+  if (c <= 67 || (c >= 80 && c <= 82)) return 'rain';
+  if (c <= 86) return 'snow';
+  return 'storm';
+}
+
+let maskSeq = 0;
+function weatherIcon(code, day) {
+  const kind = wmoKind(code);
+  const cloud = 'M7 18.5h10a4 4 0 0 0 .6-7.96A5.5 5.5 0 0 0 7.1 9.6 4.5 4.5 0 0 0 7 18.5z';
+  const rays = (cx, cy, r1, r2, only) => [0, 45, 90, 135, 180, 225, 270, 315]
+    .filter(a => !only || only.includes(a)).map(a => {
+      const t = a * Math.PI / 180;
+      return `M${(cx + Math.cos(t) * r1).toFixed(2)} ${(cy + Math.sin(t) * r1).toFixed(2)}L${(cx + Math.cos(t) * r2).toFixed(2)} ${(cy + Math.sin(t) * r2).toFixed(2)}`;
+    }).join('');
+  const sun = `<circle cx="12" cy="12" r="4.2"/><path d="${rays(12, 12, 6.6, 9)}"/>`;
+  const moon = '<path d="M19 14.6A7.4 7.4 0 0 1 9.4 5a7.4 7.4 0 1 0 9.6 9.6z"/>';
+  let body;
+  if (kind === 'clear') body = day ? sun : moon;
+  else if (kind === 'partly') {
+    const id = 'wm' + (++maskSeq);
+    const peek = day
+      ? `<circle cx="9" cy="8.5" r="3.2"/><path d="${rays(9, 8.5, 5, 6.8, [135, 180, 225, 270, 315])}"/>`
+      : '<path d="M13.2 9.6A4.6 4.6 0 0 1 7.2 3.6a4.6 4.6 0 1 0 6 6z"/>';
+    body = `<mask id="${id}"><rect width="24" height="24" fill="#fff"/><path d="${cloud}" transform="translate(2.5 2)" fill="#000" stroke="#000" stroke-width="3"/></mask>
+      <g mask="url(#${id})">${peek}</g><path d="${cloud}" transform="translate(2.5 2)"/>`;
+  } else {
+    const up = `<path d="${cloud}" transform="translate(0 -3.5)"/>`;
+    const below = {
+      cloud: '', fog: '<path d="M5 18.5h14M7 21.5h10"/>',
+      drizzle: '<path d="M8 18.5v.5M12 19.5v.5M16 18.5v.5M10 21.5v.5M14 21.5v.5"/>',
+      rain: '<path d="M8.5 17.5l-1.2 3.5M12.5 17.5l-1.2 3.5M16.5 17.5l-1.2 3.5"/>',
+      snow: '<path d="M8 18.5v.1M12 20v.1M16 18.5v.1M10 22v.1M14 22v.1" stroke-width="2.4"/>',
+      storm: '<path d="M12.5 15.5l-2.5 4h3.5l-2 4"/>',
+    }[kind];
+    body = kind === 'cloud' ? `<path d="${cloud}" transform="translate(0 -1.5)"/>` : up + below;
+  }
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+}
+
+const deg = v => Math.round(v) + '°';
+const info = { temp: null, wifi: null, cam: false };
+let sunTimes = null;
+
+let wx = null;      // τελευταία απάντηση /api/weather
+let wDay = 0;       // μέρα που δείχνει το πάνελ (0 = τώρα), αλλάζει με ←/→
+
+const dayName = (i, long) => i === 0 ? 'Σήμερα'
+  : new Date(wx.daily.time[i] + 'T12:00').toLocaleDateString('el-GR', { weekday: long ? 'long' : 'short' });
+
+function renderWeatherMain() {
+  if (!wx) return;
+  const c = wx.current, d = wx.daily, i = wDay;
+  const code = i === 0 ? c.weather_code : d.weather_code[i];
+  $('#w-icon').innerHTML = weatherIcon(code, i === 0 ? c.is_day : 1);
+  $('#w-temp').textContent = Math.round(i === 0 ? c.temperature_2m : d.temperature_2m_max[i]);
+  $('#w-desc').textContent = (i === 0 ? '' : dayName(i, true).replace(/^./, s => s.toUpperCase()) + ' · ') + (WMO[code] || '');
+  const rows = i === 0
+    ? [['HUM', c.relative_humidity_2m + '%'], ['WIND', Math.round(c.wind_speed_10m) + ' km/h'], ['CLOUD', (c.cloud_cover ?? '–') + '%']]
+    : [['MAX', deg(d.temperature_2m_max[i])], ['MIN', deg(d.temperature_2m_min[i])],
+       ['SUN', `${d.sunrise[i].slice(11, 16)}–${d.sunset[i].slice(11, 16)}`]];
+  $('#w-kv').innerHTML = rows.map(([k, v]) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`).join('');
+  $$('#w-days li').forEach((li, j) => li.classList.toggle('sel', j === i));
+}
+
+function renderWeather(w) {
+  wx = w;
+  const c = w.current;
+  $('#w-place').textContent = w.place || 'Θεσσαλονίκη';
+  info.temp = Math.round(c.temperature_2m);
+  const d = w.daily;
+  const days = $('#w-days');
+  days.innerHTML = '';
+  for (let i = 0; i < Math.min(5, d.time.length); i++) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="d">${dayName(i)}</span>${weatherIcon(d.weather_code[i], 1)}
+      <span class="t"><b>${deg(d.temperature_2m_max[i])}</b> ${deg(d.temperature_2m_min[i])}</span>`;
+    days.appendChild(li);
+  }
+  wDay = Math.min(wDay, days.children.length - 1);
+  renderWeatherMain();
+  sunTimes = { rise: d.sunrise[0].slice(11, 16), set: d.sunset[0].slice(11, 16) };
+  renderSun();
+  renderTicker();
+}
+
+async function loadWeather() {
+  try {
+    const r = await fetch('/api/weather');
+    if (r.ok) renderWeather(await r.json());
+  } catch { /* χωρίς δίκτυο */ }
+}
+
+// τόξο ημέρας: πού βρίσκεται ο ήλιος ανάμεσα σε ανατολή και δύση
+function renderSun() {
+  if (!sunTimes) return;
+  $('#sun-rise').textContent = '↑ ' + sunTimes.rise;
+  $('#sun-set').textContent = sunTimes.set + ' ↓';
+  const mins = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+  const d = now();
+  const f = Math.min(1, Math.max(0, (d.getHours() * 60 + d.getMinutes() - mins(sunTimes.rise)) / (mins(sunTimes.set) - mins(sunTimes.rise))));
+  // σημείο της καμπύλης Q(10,58)-(100,-26)-(190,58)
+  const x = (1 - f) ** 2 * 10 + 2 * (1 - f) * f * 100 + f * f * 190;
+  const y = (1 - f) ** 2 * 58 + 2 * (1 - f) * f * -26 + f * f * 58;
+  const dot = $('#sun-dot');
+  dot.setAttribute('cx', x.toFixed(1));
+  dot.setAttribute('cy', y.toFixed(1));
+  $('#sun-done').style.strokeDasharray = `${(f * 100).toFixed(1)} 100`;
+}
+
+// ---------------------------------------------------------------- εορτολόγιο
+const POPULAR = ['Μαρία', 'Γεώργιος', 'Ιωάννης', 'Κωνσταντίνος', 'Δημήτριος', 'Νικόλαος', 'Παναγιώτης',
+  'Βασίλειος', 'Χρήστος', 'Αθανάσιος', 'Μιχαήλ', 'Ευάγγελος', 'Σπυρίδων', 'Αντώνιος', 'Ελένη',
+  'Αικατερίνη', 'Βασιλική', 'Σοφία', 'Αγγελος', 'Ανδρέας', 'Στυλιανός', 'Θεόδωρος', 'Παύλος', 'Πέτρος',
+  'Αναστάσιος', 'Αναστασία', 'Ειρήνη', 'Δέσποινα', 'Ευαγγελία', 'Γεωργία', 'Δήμητρα', 'Χριστίνα',
+  'Παρασκευή', 'Κυριακή', 'Αλέξανδρος', 'Εμμανουήλ', 'Φώτιος', 'Λάζαρος', 'Θωμάς', 'Σταύρος',
+  'Γρηγόριος', 'Χαράλαμπος', 'Ηλίας', 'Αννα', 'Μαρίνα', 'Θεοδώρα', 'Ελευθέριος', 'Στέφανος', 'Μάρκος',
+  'Λουκάς', 'Ματθαίος', 'Φίλιππος', 'Σωτήριος', 'Γαβριήλ', 'Ραφαήλ', 'Ευστάθιος', 'Ευγενία',
+  'Πελαγία', 'Μαργαρίτα', 'Ζωή', 'Αργύριος', 'Σάββας', 'Βαρβάρα', 'Τριαντάφυλλος', 'Κλεοπάτρα'];
+
+function orthodoxEaster(y) {          // Meeus (Ιουλιανό) + 13 μέρες, ισχύει 1900–2099
+  const a = y % 4, b = y % 7, c = y % 19;
+  const d = (19 * c + 15) % 30, e = (2 * a + 4 * b - d + 34) % 7;
+  const m = Math.floor((d + e + 114) / 31), day = (d + e + 114) % 31 + 1;
+  return new Date(y, m - 1, day + 13);
+}
+const FEASTS = { '-59': 'Τσικνοπέμπτη', '-48': 'Καθαρά Δευτέρα', '-7': 'Κυριακή των Βαΐων',
+  '-3': 'Μεγάλη Πέμπτη', '-2': 'Μεγάλη Παρασκευή', '-1': 'Μεγάλο Σάββατο', 0: 'Πάσχα',
+  1: 'Δευτέρα του Πάσχα', 39: 'Ανάληψη', 49: 'Πεντηκοστή', 50: 'Αγίου Πνεύματος' };
+
+let namedays = null;
+let ndOff = 0;      // μέρες από σήμερα (←/→ στο εορτολόγιο)
+function namedaysFor(date) {
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const key = `${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  const easter = orthodoxEaster(day.getFullYear());
+  const off = Math.round((day - easter) / 86400000);
+  let names = [...(namedays.fixed[key] || [])];
+  const ez = namedays.easter[String(off)];
+  if (ez) names.push(...ez.names);
+  const feast = FEASTS[off] || '';
+  for (const [name, [md, after]] of Object.entries(namedays.moving)) {
+    const [mm, dd] = md.split('-').map(Number);
+    const fixed = new Date(day.getFullYear(), mm - 1, dd);
+    const real = fixed < easter ? new Date(easter.getTime() + after * 86400000) : fixed;
+    if (real.getTime() === day.getTime()) names.unshift(name);
+  }
+  names = [...new Set(names)];
+  const rank = n => { const i = POPULAR.indexOf(n); return i < 0 ? 999 : i; };
+  names.sort((a, b) => rank(a) - rank(b));
+  return { names, feast };
+}
+
+async function renderNamedays() {
+  try {
+    if (!namedays) namedays = await (await fetch('data/namedays.json')).json();
+  } catch { return; }
+  const day = new Date(now().getTime() + ndOff * 86400000);
+  const { names, feast } = namedaysFor(day);
+  const shown = names.slice(0, 3).join(', ');
+  const more = names.length > 3 ? ` +${names.length - 3}` : '';
+  const upper = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+  const when = ndOff === 0 ? 'ΣΗΜΕΡΑ' : ndOff === 1 ? 'ΑΥΡΙΟ' : ndOff === -1 ? 'ΧΘΕΣ'
+    : upper(day.toLocaleDateString('el-GR', { weekday: 'short', day: 'numeric', month: 'short' }));
+  $('#nd-label').textContent = feast ? `${when} · ${upper(feast)}` : when;
+  $('#nd-names').textContent = names.length ? shown + more : (feast || 'Καμία γνωστή γιορτή');
+}
+
+// ---------------------------------------------------------------- κατάσταση
+function gauge(id, frac, text, hot = false) {
+  const g = $('#' + id);
+  g.querySelector('.g-val').style.strokeDasharray = `${Math.round(Math.min(1, Math.max(0, frac)) * 100)} 100`;
+  g.querySelector('b').textContent = text;
+  g.classList.toggle('hot', hot);
+}
+
+async function renderStatus() {
+  if (!active()) return;
+  let s;
+  try { s = await api('status'); } catch { return; }
+  if (s.cpu != null) gauge('g-cpu', s.cpu / 100, s.cpu + '%', s.cpu > 85);
+  if (s.temp != null) gauge('g-temp', (s.temp - 30) / 60, s.temp + '°', s.temp > 80);
+  const sig = s.wifi ? s.wifi.signal : 0;
+  gauge('g-wifi', sig / 100, s.wifi ? sig + '%' : 'OFF', !s.wifi);
+  gauge('g-vol', s.muted ? 0 : s.volume / 100, s.muted ? 'MUTE' : s.volume + '%');
+  info.wifi = s.wifi;
+  const net = $('#top-net');
+  net.textContent = s.wifi ? `NET · ${s.wifi.ssid} · ${sig}%` : 'NET · OFFLINE';
+  net.classList.toggle('warn', !s.wifi);
+  const warn = !s.wifi || (s.temp != null && s.temp > 80);
+  if (!params.has('stats')) {
+    $('#top-sys').textContent = warn ? 'SYS · CHECK' : 'SYS · OK';
+    $('#top-sys').classList.toggle('warn', warn);
+  }
+  renderTicker();
+}
+
+function renderTicker() {
+  const parts = [];
+  if (cam.count) parts.push(`CAM-0${cam.n} ${info.cam ? 'ONLINE' : 'STANDBY'}`);
+  if (info.temp != null) parts.push(`EXT ${info.temp}°C`);
+  parts.push(info.wifi ? `NET ${info.wifi.signal}%` : 'NET OFFLINE');
+  $('#ticker').textContent = parts.join('  ·  ');
+}
+
+// ---------------------------------------------------------------- dummy widgets (μόνο οπτικά)
+const ac = { temp: 22, min: 16, max: 30 };
+function renderAC() {
+  const f = (ac.temp - ac.min) / (ac.max - ac.min);
+  $('#ac-temp').textContent = ac.temp;
+  $('#ac-target').textContent = ac.temp + '°';
+  $('#ac-level').style.strokeDasharray = `${(f * 75).toFixed(1)} 100`;
+  const a = (135 + f * 270) * Math.PI / 180;     // από κάτω αριστερά, δεξιόστροφα
+  const k = $('#ac-knob');
+  k.setAttribute('cx', (100 + 84 * Math.cos(a)).toFixed(1));
+  k.setAttribute('cy', (100 + 84 * Math.sin(a)).toFixed(1));
+  $('#ac-state').textContent = $('#ac').classList.contains('on') ? 'ΨΥΞΗ · ON' : 'OFF';
+}
+function acStep(d) {
+  ac.temp = Math.min(ac.max, Math.max(ac.min, ac.temp + d));
+  renderAC();
+}
+function buildWave() {
+  const w = $('#wave');
+  for (let i = 0; i < 42; i++) {
+    const b = document.createElement('i');
+    b.style.setProperty('--h', `${30 + Math.round(Math.abs(Math.sin(i * 1.7)) * 70)}%`);
+    b.style.animationDelay = `-${(i * .137 % 1.1).toFixed(2)}s`;
+    w.appendChild(b);
+  }
+}
+function toggleMusic() {
+  const play = $('#music .play');
+  const playing = play.dataset.icon === 'play';
+  play.dataset.icon = playing ? 'pause' : 'play';
+  play.innerHTML = svgIcon(play.dataset.icon);
+  $('#music').classList.toggle('playing', playing);
+}
+
+// ---------------------------------------------------------------- κάμερα
+// MJPEG από το backend (μόνο 127.0.0.1), διαβάζεται με fetch και ζωγραφίζεται σε canvas.
+const cam = {
+  count: 0, n: 1, ctrl: null, lastFrame: 0, retryAt: 0,
+
+  wanted() { return this.count > 0 && active() && !launching && !settingsOpen; },
+
+  sync() {
+    if (this.wanted()) {
+      if (!this.ctrl && Date.now() >= this.retryAt) this.start();
+      else if (this.ctrl && this.lastFrame && Date.now() - this.lastFrame > 6000) this.fail();
+    } else if (this.ctrl) {
+      this.stop();
+    }
+  },
+
+  state(text) {
+    $('#cam').classList.toggle('playing', !text);
+    if (text) $('#cam-state').textContent = text;
+    const on = !text;
+    if (info.cam !== on) { info.cam = on; renderTicker(); }
+  },
+
+  stop() {
+    this.ctrl?.abort();
+    this.ctrl = null;
+    this.lastFrame = 0;
+    this.state('ΣΥΝΔΕΣΗ…');
+  },
+
+  fail() {
+    this.stop();
+    this.state('ΧΩΡΙΣ ΣΗΜΑ · ΝΕΑ ΠΡΟΣΠΑΘΕΙΑ');
+    this.retryAt = Date.now() + 5000;
+  },
+
+  async start() {
+    const ctrl = this.ctrl = new AbortController();
+    this.state('ΣΥΝΔΕΣΗ…');
+    this.lastFrame = Date.now() + 8000;
+    try {
+      const r = await fetch(`/api/cam/${this.n}.mjpg`, { signal: ctrl.signal, cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      await this.read(r.body.getReader(), ctrl);
+      throw new Error('τέλος ροής');
+    } catch {
+      if (ctrl === this.ctrl) this.fail();
+    }
+  },
+
+  async read(reader, ctrl) {
+    const canvas = $('#cam-canvas');
+    const ctx = canvas.getContext('2d');
+    const sep = [13, 10, 13, 10];
+    let buf = new Uint8Array(0);
+    let busy = false;
+    const find = (a, start) => {
+      outer: for (let i = start; i <= a.length - 4; i++) {
+        for (let j = 0; j < 4; j++) if (a[i + j] !== sep[j]) continue outer;
+        return i;
+      }
+      return -1;
+    };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done || ctrl !== this.ctrl) return;
+      const next = new Uint8Array(buf.length + value.length);
+      next.set(buf); next.set(value, buf.length);
+      buf = next;
+      for (;;) {
+        const he = find(buf, 0);
+        if (he < 0) break;
+        const head = new TextDecoder().decode(buf.subarray(0, he));
+        const m = /content-length:\s*(\d+)/i.exec(head);
+        if (!m) { buf = buf.subarray(he + 4); continue; }
+        const start = he + 4, end = start + +m[1];
+        if (buf.length < end) break;
+        const jpg = buf.slice(start, end);
+        buf = buf.subarray(end);
+        if (busy) continue;
+        busy = true;
+        createImageBitmap(new Blob([jpg], { type: 'image/jpeg' })).then(bmp => {
+          if (ctrl === this.ctrl) {
+            if (canvas.width !== bmp.width) { canvas.width = bmp.width; canvas.height = bmp.height; }
+            ctx.drawImage(bmp, 0, 0);
+            this.lastFrame = Date.now();
+            if (!$('#cam').classList.contains('playing')) this.state('');
+          }
+          bmp.close();
+        }).catch(() => {}).finally(() => { busy = false; });
+      }
+    }
+  },
+};
+
+async function initCam() {
+  try {
+    const s = await api('state');
+    cam.count = s.cameras || 0;
+  } catch { cam.count = 0; }
+  $('#cam').hidden = !cam.count;
+  $('#cam-name').textContent = 'CAM-0' + cam.n;
+  cam.sync();
+}
+
+// ---------------------------------------------------------------- πλοήγηση
+// ↑/↓: από στάση σε στάση, με σταθερή σειρά (κυκλικά). Κάθε εφαρμογή είναι
+//      δική της στάση: … → Εορτολόγιο → Stremio → YouTube → … → Ρυθμίσεις → Σύστημα → Καιρός.
+// ←/→: μέσα στο widget (θερμοκρασία, σκηνή, μέρα πρόγνωσης…)· στις εφαρμογές, η διπλανή.
+// Enter: η κύρια ενέργεια.
+const ORDER = ['weather', 'cam', 'ac', 'music', 'scenes', 'feast', 'apps', 'sys'];
+let focused = null;      // η στάση με την εστίαση (widget ή εφαρμογή)
+
+const navItems = () => ORDER.flatMap(id => id === 'apps' ? $$('.app') : [$('#' + id)])
+  .filter(el => el && !el.hidden);
+const isApp = el => el?.classList.contains('app');
+
+function syncInner() {
+  scene?.focus(focused);
+}
+
+function focus(el) {
+  if (!el) return;
+  if (focused && focused !== el) {
+    focused.classList.remove('focused');
+    leave(focused);
+  }
+  focused = el;
+  el.classList.add('focused');
+  syncInner();
+}
+
+// Φεύγοντας από ένα widget, οι «προσωρινές» επιλογές γυρνούν στο σήμερα.
+function leave(el) {
+  if (el.id === 'weather' && wDay) { wDay = 0; renderWeatherMain(); }
+  if (el.id === 'feast' && ndOff) { ndOff = 0; renderNamedays(); }
+}
+
+function moveVertical(d) {
+  const items = navItems();
+  const i = items.indexOf(focused);
+  focus(items[(i + d + items.length) % items.length]);
+}
+
+function tap(el) {          // σύντομη «λάμψη» σε κουμπί που πατήθηκε
+  el.classList.remove('tap');
+  void el.offsetWidth;
+  el.classList.add('tap');
+}
+
+async function horizontal(d) {
+  if (isApp(focused)) {
+    const apps = $$('.app');
+    return focus(apps[Math.min(apps.length - 1, Math.max(0, apps.indexOf(focused) + d))]);
+  }
+  switch (focused?.id) {
+    case 'ac': return acStep(d);
+    case 'scenes': {
+      const sc = $$('[data-scene]');
+      const i = Math.min(sc.length - 1, Math.max(0, sc.findIndex(x => x.classList.contains('active')) + d));
+      sc.forEach((x, j) => x.classList.toggle('active', j === i));
+      return;
+    }
+    case 'weather':
+      if (!wx) return;
+      wDay = Math.min(Math.min(5, wx.daily.time.length) - 1, Math.max(0, wDay + d));
+      return renderWeatherMain();
+    case 'feast':
+      ndOff = Math.min(30, Math.max(-30, ndOff + d));
+      return renderNamedays();
+    case 'music':
+      return tap($(d < 0 ? '#music [data-icon="prev"]' : '#music [data-icon="next"]'));
+    case 'cam':
+      if (cam.count < 2) return;
+      cam.n = (cam.n - 1 + d + cam.count) % cam.count + 1;
+      $('#cam-name').textContent = 'CAM-0' + cam.n;
+      cam.stop();
+      return cam.sync();
+    case 'sys': {
+      const v = await api('volume', { delta: 5 * d });
+      return gauge('g-vol', v.muted ? 0 : v.volume / 100, v.muted ? 'MUTE' : v.volume + '%');
+    }
+  }
+}
+
+// ---------------------------------------------------------------- εφαρμογές
+let launching = false;
+
+function layoutApps() {
+  const els = $$('.app');
+  const n = els.length;
+  const W = innerWidth / innerHeight * 100;                  // πλάτος σε vh
+  const spread = Math.min(32, 6.5 * (n - 1));
+  els.forEach((el, i) => {
+    const t = n > 1 ? (i - (n - 1) / 2) / ((n - 1) / 2) : 0;   // -1 … 1
+    el.style.left = `${W / 2 + t * spread}vh`;
+    el.style.top = `${90 - t * t * 6}vh`;    // τόξο: άκρες ψηλότερα
+  });
+}
+
+async function loadApps() {
+  const apps = await api('apps');
+  const box = $('#app-icons');
+  box.innerHTML = '';
+  for (const a of apps) {
+    const el = document.createElement('div');
+    el.className = 'app';
+    el.dataset.id = a.id;
+    el.dataset.type = a.type;
+    el.innerHTML = `<img src="icons/${a.icon}" alt=""><span></span>`;
+    el.querySelector('span').textContent = a.name;
+    box.appendChild(el);
+  }
+  layoutApps();
+  scene?.setApps($$('.app').map((el, i) => ({ ...apps[i], el })));
+  // ?focus=cam|ac|music|…|<id εφαρμογής>: αρχική εστίαση (για δοκιμές/στιγμιότυπα)
+  const f = params.get('focus');
+  focus($(`.app[data-id="${f}"]`) || (f && f !== 'apps' && ORDER.includes(f) && $('#' + f)) || homeFocus());
+}
+
+async function launch(el) {
+  if (launching) return;
+  const id = el.id === 'cam' ? 'cameras' : el.dataset.id;
+  if (el.dataset.type === 'internal') {
+    if (el.dataset.id === 'settings') openSettings();
+    return;
+  }
+  launching = true;
+  cam.stop();
+  document.body.classList.add('launching');
+  const name = el.id === 'cam' ? 'κάμερα' : el.querySelector('span').textContent;
+  await (scene ? scene.launch(id) : Promise.resolve());
+  toast('Άνοιγμα · ' + name);
+  api('launch', { id }).catch(() => {});
+  // Στην TV το παράθυρο της εφαρμογής κρύβει το μενού και επιστρέφουμε με Home.
+  // Στον Mac (mock) δεν ανοίγει τίποτα: επιστροφή μόνοι μας μετά από λίγο.
+  if (location.port !== '8080') setTimeout(restore, 1800);
+}
+
+// Κάθε φορά που εμφανίζεται η αρχική (εκκίνηση, επιστροφή με Home): εστίαση στο Stremio.
+const homeFocus = () => $('.app[data-id="stremio"]') || $('.app');
+
+function restore() {
+  if (!launching) return;
+  launching = false;
+  focus(homeFocus());
+  document.body.classList.remove('launching');
+  scene?.restore();
+  cam.sync();
+}
+
+// ---------------------------------------------------------------- πλήκτρα
+function enter() {
+  if (isApp(focused)) return launch(focused);
+  switch (focused?.id) {
+    case 'cam': return launch(focused);
+    case 'ac': $('#ac').classList.toggle('on'); return renderAC();
+    case 'music': return toggleMusic();
+    case 'sys': return api('volume', { mute: 'toggle' })
+      .then(v => gauge('g-vol', v.muted ? 0 : v.volume / 100, v.muted ? 'MUTE' : v.volume + '%'));
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (launching && e.key !== 'Escape') return;
+  if (settingsOpen) {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Backspace', 'BrowserBack'].includes(e.key)) {
+      settingsKey(e.key);
+      e.preventDefault();
+    }
+    return;
+  }
+  switch (e.key) {
+    case 'ArrowUp': moveVertical(-1); break;
+    case 'ArrowDown': moveVertical(1); break;
+    case 'ArrowLeft': horizontal(-1); break;
+    case 'ArrowRight': horizontal(1); break;
+    case 'Enter': case ' ': enter(); break;
+    case 'Escape': case 'Backspace': case 'BrowserBack': restore(); break;
+    default: return;
+  }
+  e.preventDefault();
+});
+
+// Ποντίκι: hover εστιάζει το widget (ή την εφαρμογή), κλικ ενεργοποιεί. Αγνοούμε
+// το «ακίνητο» ποντίκι (mousemove χωρίς κίνηση), για να μην κλέβει την εστίαση.
+let lastMouse = null;
+document.addEventListener('mousemove', e => {
+  if (settingsOpen) return;
+  const p = `${e.screenX},${e.screenY}`;
+  if (lastMouse === null || lastMouse === p) { lastMouse = p; return; }
+  lastMouse = p;
+  const el = e.target.closest('.app') || e.target.closest('.focusable');
+  if (el && el !== focused) focus(el);
+});
+document.addEventListener('click', e => {
+  if (settingsOpen) {
+    const sw = e.target.closest('.swatch');
+    if (sw) applyTheme(THEMES.find(t => t.id === sw.dataset.theme));
+    else if (!e.target.closest('#settings')) closeSettings();
+    return;
+  }
+  const app = e.target.closest('.app');
+  if (app) { focus(app); return enter(); }
+  const sc = e.target.closest('[data-scene]');
+  if (sc) { focus($('#scenes')); $$('[data-scene]').forEach(x => x.classList.toggle('active', x === sc)); return; }
+  const el = e.target.closest('.focusable');
+  if (el) { focus(el); enter(); }
+});
+
+// Όταν το μενού ξαναέρχεται μπροστά (Home): αντίστροφη μετάβαση.
+function onShow() {
+  if (active() && launching) restore();
+  syncScene();
+  cam.sync();
+}
+document.addEventListener('visibilitychange', onShow);
+addEventListener('focus', onShow);
+addEventListener('blur', () => { syncScene(); cam.sync(); });
+addEventListener('resize', () => { layoutApps(); scene?.relayout(); syncInner(); });
+
+// ---------------------------------------------------------------- εκκίνηση
+paintIcons();
+buildWave();
+renderAC();
+tick(); greet();
+setInterval(tick, 1000);
+setInterval(() => { greet(); renderSun(); }, 60000);
+renderNamedays();
+setInterval(renderNamedays, 10 * 60 * 1000);
+loadWeather();
+setInterval(loadWeather, 10 * 60 * 1000);
+renderStatus();
+setInterval(renderStatus, 4000);
+setInterval(() => cam.sync(), 2000);
+
+(async () => {
+  try { await initScene(); } catch (e) {
+    console.warn('χωρίς WebGL:', e);
+    document.body.classList.add('no-gl');
+  }
+  syncScene();
+  try {
+    await loadApps();
+    await initCam();
+  } catch {
+    setTimeout(() => location.reload(), 2000);
+    return;
+  }
+  requestAnimationFrame(() => {
+    document.body.classList.add('booted');
+    document.body.classList.remove('booting');
+    setTimeout(() => document.body.classList.add('ready'), 3200);
+    if (params.has('settings')) openSettings();   // για δοκιμές
+  });
+})();

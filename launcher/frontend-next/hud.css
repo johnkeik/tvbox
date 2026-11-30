@@ -1,0 +1,471 @@
+/* tvbox HUD: ολογραφικό smart-home μενού για TV (απόσταση καναπέ), 16:9.
+   Όλα τα μεγέθη σε vh, ώστε να είναι ίδια σε 1080p και 4K.
+
+   Δομή: πυρήνας AI στο κέντρο (three.js, main.js → scene3d.js) με το ρολόι μέσα,
+   δύο «πτέρυγες» πάνελ που γέρνουν προς το κέντρο σαν πιλοτήριο, και οι
+   εφαρμογές σε τόξο από κάτω (3D σύμβολα). Η κίνηση είναι αργή και ήρεμη. */
+
+@font-face {
+  font-family: "Commissioner";
+  src: url(fonts/commissioner-greek.woff2) format("woff2");
+  font-weight: 100 900;
+  unicode-range: U+0370-03FF, U+1F00-1FFF;
+}
+@font-face {
+  font-family: "Commissioner";
+  src: url(fonts/commissioner-latin.woff2) format("woff2");
+  font-weight: 100 900;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+                 U+2000-206F, U+20AC, U+2122, U+2190-2199, U+2212, U+2215;
+}
+@font-face {
+  font-family: "Advent Pro";
+  src: url(fonts/advent-greek.woff2) format("woff2");
+  font-weight: 100 900; font-stretch: 75% 125%;
+  unicode-range: U+0370-03FF, U+1F00-1FFF;
+}
+@font-face {
+  font-family: "Advent Pro";
+  src: url(fonts/advent-latin.woff2) format("woff2");
+  font-weight: 100 900; font-stretch: 75% 125%;
+  unicode-range: U+0000-00FF, U+2000-206F, U+2190-2199, U+2212;
+}
+
+@font-face {
+  font-family: "Jura";
+  src: url(fonts/jura-greek.woff2) format("woff2");
+  font-weight: 300 700;
+  unicode-range: U+0370-03FF;
+}
+@font-face {
+  font-family: "Jura";
+  src: url(fonts/jura-latin.woff2) format("woff2");
+  font-weight: 300 700;
+  unicode-range: U+0000-00FF, U+2000-206F, U+2191, U+2193, U+2212;
+}
+
+:root {
+  /* Θέμα «Ολόγραμμα» (προεπιλογή). Τα άλλα θέματα αλλάζουν μόνο αυτές τις τιμές
+     (βλ. [data-theme] πιο κάτω). Το --cy είναι το χρώμα έμφασης κάθε θέματος. */
+  --bg: #050a12;
+  --bg-hi: #0b1a2b; --bg-mid: #06101c; --bg-lo: #03060b;
+  --panel-hi: 16, 38, 58; --panel-lo: 6, 15, 26;
+  --cy: #5fe3ff;              /* έμφαση: ολογραφικό κυανό */
+  --cy-rgb: 95, 227, 255;
+  --spark: #e8fbff;           /* λευκό των σπινθήρων στη 3D σκηνή */
+  --steel: #9fb4c8;           /* δευτερεύον κείμενο */
+  --text: #e4f4fb;
+  --alert: #ff8a3d;
+  --live: #ff5b4f;
+  --line: rgba(var(--cy-rgb), .14);
+  --line-hi: rgba(var(--cy-rgb), .55);
+  --tech: "Jura", "Commissioner", sans-serif;          /* labels HUD */
+  --display: "Advent Pro", "Commissioner", sans-serif;  /* μεγάλοι αριθμοί */
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --spring: cubic-bezier(.3, 1.35, .5, 1);
+  --wing: 58vh;
+  --edge: 3.5vh;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: radial-gradient(120vh 80vh at 50% 38%, var(--bg-hi) 0%, var(--bg-mid) 45%, var(--bg) 75%, var(--bg-lo) 100%);
+  transition: background .6s;
+  color: var(--text);
+  font-family: "Commissioner", "Noto Sans", sans-serif;
+  cursor: default; user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#vignette {
+  position: fixed; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 75% 75% at 50% 45%, transparent 55%, rgb(from var(--bg-lo) r g b / .55) 100%);
+}
+body.nohud #hud, body.nohud #vignette { display: none; }
+#hud { position: fixed; inset: 0; perspective: 150vh; perspective-origin: 50% 42%; }
+[data-icon] svg { display: block; width: 100%; height: 100%; }
+.focusable { outline: none; }
+
+/* ------------------------------------------------------------------ τυπογραφία HUD */
+.lbl {
+  font-family: var(--tech); font-weight: 600; font-size: 1.65vh; letter-spacing: .26em;
+  text-transform: uppercase; color: var(--cy);
+}
+.kv { display: flex; align-items: baseline; justify-content: space-between; gap: 2vh; }
+.kv span { font-family: var(--tech); font-size: 1.6vh; font-weight: 600; letter-spacing: .24em; color: var(--steel); }
+.kv b { font-size: 2.3vh; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.topline {
+  position: absolute; top: 2.2vh; left: var(--edge); right: var(--edge); height: 2.4vh;
+  display: flex; align-items: center; gap: 1.4vh;
+  font-family: var(--tech); font-size: 1.6vh; font-weight: 600; letter-spacing: .3em; color: var(--steel);
+}
+.topline .tag { color: var(--cy); }
+.topline .tag.dim { color: var(--steel); }
+.topline .sep { width: .5vh; height: .5vh; background: var(--line-hi); transform: rotate(45deg); }
+.topline .grow { flex: 1; height: 1px; margin: 0 1vh;
+  background: linear-gradient(90deg, var(--line), rgba(var(--cy-rgb), .04) 30%, rgba(var(--cy-rgb), .04) 70%, var(--line)); }
+.topline .warn { color: var(--alert); }
+
+/* ------------------------------------------------------------------ πάνελ */
+.panel, .strip {
+  position: absolute; border-radius: .5vh;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 .35vh, rgba(var(--cy-rgb), .018) .35vh .45vh),
+    linear-gradient(180deg, rgba(var(--panel-hi), .52), rgba(var(--panel-lo), .66));
+  box-shadow: inset 0 0 0 1px var(--line), 0 2vh 5vh rgba(0, 0, 0, .35);
+  padding: 2.2vh 2.6vh;
+  transition: box-shadow .35s var(--ease), scale .45s var(--spring), opacity .5s var(--ease), translate .5s var(--ease);
+}
+/* γωνίες-αγκύλες: τέσσερα «Γ» στις άκρες */
+.panel::before, .strip::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  --c: rgba(var(--cy-rgb), .6); --l: 1.8vh; --w: .22vh;
+  background:
+    linear-gradient(var(--c), var(--c)) left top / var(--l) var(--w),
+    linear-gradient(var(--c), var(--c)) left top / var(--w) var(--l),
+    linear-gradient(var(--c), var(--c)) right top / var(--l) var(--w),
+    linear-gradient(var(--c), var(--c)) right top / var(--w) var(--l),
+    linear-gradient(var(--c), var(--c)) left bottom / var(--l) var(--w),
+    linear-gradient(var(--c), var(--c)) left bottom / var(--w) var(--l),
+    linear-gradient(var(--c), var(--c)) right bottom / var(--l) var(--w),
+    linear-gradient(var(--c), var(--c)) right bottom / var(--w) var(--l);
+  background-repeat: no-repeat;
+  transition: --l .35s var(--ease);
+}
+.panel.focused, .strip.focused {
+  box-shadow: inset 0 0 0 1px var(--line-hi), inset 0 0 6vh rgba(var(--cy-rgb), .08),
+              0 0 5vh rgba(var(--cy-rgb), .18), 0 2vh 5vh rgba(0, 0, 0, .4);
+  scale: 1.012;
+}
+.panel.focused::before, .strip.focused::before { --c: var(--cy); --l: 3.2vh; }
+@property --l { syntax: "<length>"; inherits: true; initial-value: 1.8vh; }
+
+.ph {
+  display: flex; align-items: baseline; gap: 1.6vh; padding-bottom: 1.2vh; margin-bottom: 1.6vh;
+  position: relative;
+  background: linear-gradient(90deg, var(--line-hi) 0 6vh, var(--line) 6vh) bottom / 100% 1px no-repeat;
+}
+.ph .ttl { font-size: 1.9vh; color: var(--steel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph .idx { margin-left: auto; font-family: var(--tech); font-size: 1.6vh; letter-spacing: .2em; color: rgba(var(--cy-rgb), .4); }
+
+/* hint πλήκτρων: στη θέση του αριθμού στην κεφαλίδα, εμφανίζεται στην εστίαση */
+.hint {
+  position: absolute; right: 2.6vh; top: 2.3vh; white-space: nowrap; font-size: 1.7vh; color: var(--steel);
+  opacity: 0; translate: 0 .6vh; transition: opacity .25s, translate .35s var(--ease);
+}
+.hint b { color: var(--cy); font-family: var(--tech); font-weight: 600; letter-spacing: .08em; }
+.focused > .hint { opacity: 1; translate: 0 0; }
+.focused .ph .idx { opacity: 0; }
+.ac .hint, .cam .hint { top: auto; bottom: 1.8vh; }
+.strip .hint { top: auto; bottom: calc(100% + .9vh); right: 1vh; }
+
+/* πτέρυγες: γέρνουν προς το κέντρο */
+.wing-l { left: var(--edge); width: var(--wing); transform-origin: 0 50%; transform: rotateY(11deg); }
+.wing-r { right: var(--edge); width: var(--wing); transform-origin: 100% 50%; transform: rotateY(-11deg); }
+
+/* ------------------------------------------------------------------ καιρός */
+.weather { top: 6.5vh; height: 33vh; display: flex; flex-direction: column; }
+.w-main { display: grid; grid-template-columns: 9vh auto 1fr; align-items: center; gap: 2.2vh; }
+.w-icon { width: 9vh; height: 9vh; color: var(--cy); filter: drop-shadow(0 0 1.2vh rgba(var(--cy-rgb), .45)); }
+.w-temp { font-family: var(--display); font-size: 11vh; font-weight: 200; line-height: .85; font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 3vh rgba(var(--cy-rgb), .35); }
+.w-temp sup { font-size: .26em; font-weight: 500; vertical-align: 1.9em; margin-left: .3em; color: var(--cy); letter-spacing: .1em; }
+.w-side { display: flex; flex-direction: column; gap: .5vh; padding-left: 2vh; border-left: 1px solid var(--line); }
+.w-desc { font-size: 2.2vh; font-weight: 500; margin-bottom: .4vh; }
+.w-days {
+  list-style: none; margin: auto 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: .8vh;
+}
+.w-days li {
+  display: flex; flex-direction: column; align-items: center; gap: .5vh; padding: 1vh 0 .9vh;
+  background: rgba(var(--cy-rgb), .035); box-shadow: inset 0 0 0 1px rgba(var(--cy-rgb), .07); border-radius: .4vh;
+}
+.w-days li { transition: background-color .25s, box-shadow .25s; }
+.w-days li.sel { background: rgba(var(--cy-rgb), .1); box-shadow: inset 0 0 0 1px rgba(var(--cy-rgb), .3); }
+.weather.focused .w-days li.sel { box-shadow: inset 0 0 0 1px var(--cy), 0 0 2vh rgba(var(--cy-rgb), .25); }
+.w-days .d { font-family: var(--tech); font-size: 1.6vh; font-weight: 600; letter-spacing: .2em; color: var(--steel); text-transform: uppercase; }
+.w-days li.sel .d { color: var(--cy); }
+.w-days svg { width: 3.6vh; height: 3.6vh; color: var(--text); }
+.w-days .t { font-size: 1.8vh; color: var(--steel); font-variant-numeric: tabular-nums; }
+.w-days .t b { color: var(--text); font-weight: 600; }
+
+/* ------------------------------------------------------------------ κλιματιστικό */
+.ac { top: 41.5vh; height: 35vh; }
+.ac-body { display: grid; grid-template-columns: 25vh 1fr; gap: 3vh; align-items: center; height: calc(100% - 5vh); }
+.dial { position: relative; width: 25vh; height: 25vh; }
+.dial svg { width: 100%; height: 100%; overflow: visible; }
+.dial circle { fill: none; transform-origin: 100px 100px; }
+.dial .ring { stroke: rgba(var(--cy-rgb), .12); stroke-width: 3; stroke-dasharray: 75 100; transform: rotate(135deg); }
+.dial .ticks { stroke: rgba(var(--cy-rgb), .3); stroke-width: 6; stroke-dasharray: .25 1.625; transform: rotate(135deg); }
+.dial .level {
+  stroke: var(--cy); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 40 100; transform: rotate(135deg);
+  filter: drop-shadow(0 0 4px rgba(var(--cy-rgb), .8));
+  transition: stroke-dasharray .4s var(--ease), opacity .3s, stroke .3s;
+}
+.dial .knob { fill: var(--bg); stroke: #fff; stroke-width: 3; transition: cx .4s var(--ease), cy .4s var(--ease), opacity .3s; }
+.dial-val {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-family: var(--display); font-size: 8.5vh; font-weight: 200; line-height: .9; font-variant-numeric: tabular-nums;
+}
+.dial-val sup { position: absolute; font-size: .4em; margin: -.9em 0 0 2.3em; color: var(--cy); }
+.dial-val small { font-family: var(--tech); font-size: 1.5vh; font-weight: 600; letter-spacing: .26em; color: var(--cy); margin-top: 1.2vh; }
+.ac:not(.on) .dial .level, .ac:not(.on) .dial .knob { opacity: .2; }
+.ac:not(.on) .dial-val { color: var(--steel); }
+.ac:not(.on) .dial-val small { color: var(--steel); }
+.ac-side { display: flex; flex-direction: column; gap: 1vh; }
+.ac-modes { display: flex; gap: 1.2vh; margin-top: 1.4vh; }
+.mode {
+  width: 5.6vh; height: 5.6vh; padding: 1.4vh; border-radius: .5vh; color: var(--steel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mode.active { color: var(--cy); background: rgba(var(--cy-rgb), .1); box-shadow: inset 0 0 0 1px var(--line-hi); }
+
+/* ------------------------------------------------------------------ λωρίδες (εορτολόγιο, σύστημα) */
+.strip { top: 80vh; height: 15.5vh; width: 46vh; display: flex; align-items: center; gap: 2vh; padding: 0 2.6vh; }
+.strip.feast { left: var(--edge); }
+.strip.sys { right: var(--edge); display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 1.4vh 2vh; }
+.si { width: 3.6vh; height: 3.6vh; flex: none; color: var(--cy); }
+.st { display: flex; flex-direction: column; gap: .5vh; min-width: 0; }
+.st b { font-size: 2.2vh; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.feast .st { flex: 1; }
+.feast .lbl { letter-spacing: .18em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feast .st b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+.sunarc { width: 17vh; flex: none; }
+.sunarc svg { width: 100%; display: block; overflow: visible; }
+.sunarc .arc { fill: none; stroke: rgba(var(--cy-rgb), .2); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.sunarc .arc-done { fill: none; stroke: var(--cy); stroke-width: 2; stroke-dasharray: 0 100; }
+.sunarc .hz { stroke: var(--line); stroke-width: 1; }
+.sunarc .sun { fill: #fff; filter: drop-shadow(0 0 4px var(--cy)); }
+.sun-t { display: flex; justify-content: space-between; font-family: var(--tech); font-size: 1.5vh; font-weight: 600;
+  letter-spacing: .14em; color: var(--steel); margin-top: .6vh; font-variant-numeric: tabular-nums; }
+
+.gauge { display: flex; align-items: center; gap: 1vh; }
+.gauge svg { width: 4.6vh; height: 4.6vh; flex: none; transform: rotate(-90deg); }
+.gauge circle { fill: none; stroke-width: 3; }
+.g-bg { stroke: rgba(var(--cy-rgb), .12); }
+.g-val { stroke: var(--cy); stroke-dasharray: 0 100; stroke-linecap: round; transition: stroke-dasharray .8s var(--ease), stroke .3s; }
+.gauge.hot .g-val { stroke: var(--alert); }
+.gauge .st { flex-direction: row; align-items: baseline; gap: 1.2vh; }
+.gauge .lbl { font-size: 1.45vh; width: 5.4vh; }
+.gauge b { font-size: 2.2vh; }
+
+/* ------------------------------------------------------------------ κέντρο */
+.core-readout {
+  position: absolute; left: 50%; top: 39vh; translate: -50% -50%; text-align: center; pointer-events: none;
+  transition: opacity .5s var(--ease), scale .6s var(--ease);
+}
+.greet { font-family: var(--tech); font-size: 2vh; font-weight: 600; letter-spacing: .4em; text-transform: uppercase; color: var(--cy); padding-left: .4em; }
+.clock {
+  font-family: var(--display); font-size: 13vh; font-weight: 200; line-height: 1; letter-spacing: .02em;
+  font-variant-numeric: tabular-nums; margin: .4vh 0 .2vh;
+  text-shadow: 0 0 2vh rgba(var(--cy-rgb), .55), 0 0 6vh rgba(var(--cy-rgb), .3);
+}
+.date { font-size: 2.1vh; color: var(--steel); }
+.date::first-letter { text-transform: uppercase; }
+.ticker { font-family: var(--tech); font-size: 1.4vh; font-weight: 600; letter-spacing: .26em; color: rgba(var(--cy-rgb), .55); margin-top: 1.4vh; }
+
+/* εφαρμογές: τα 3D σύμβολα τα ζωγραφίζει το WebGL στις θέσεις αυτών των στοιχείων */
+.apps { position: absolute; inset: 0; pointer-events: none; }
+.app {
+  position: absolute; width: 10vh; height: 10vh; translate: -50% -50%; pointer-events: auto;
+  display: flex; align-items: center; justify-content: center;
+}
+.app img { width: 5vh; height: 5vh; opacity: 0; }
+.app span {
+  position: absolute; bottom: calc(100% + .6vh); left: 50%; translate: -50% .6vh; white-space: nowrap;
+  font-family: var(--tech); font-size: 1.9vh; font-weight: 600; letter-spacing: .24em; text-transform: uppercase;
+  color: var(--cy); text-shadow: 0 0 1.5vh rgba(var(--cy-rgb), .6);
+  opacity: 0; transition: opacity .2s, translate .35s var(--ease);
+}
+.app.focused span { opacity: 1; translate: -50% 0; }
+/* χωρίς WebGL: απλά εικονίδια */
+body.no-gl .app img { opacity: .8; }
+body.no-gl .app { border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line); }
+body.no-gl .app.focused { box-shadow: inset 0 0 0 2px var(--cy), 0 0 3vh rgba(var(--cy-rgb), .4); }
+
+/* ------------------------------------------------------------------ κάμερα */
+.cam { top: 6.5vh; height: 32.6vh; padding: 0; overflow: hidden; background: var(--bg-lo); }
+.cam[hidden] { display: none; }
+.cam canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  opacity: 0; transition: opacity .6s var(--ease); filter: saturate(.85) contrast(1.05);
+}
+.cam.playing canvas { opacity: 1; }
+.cam::after {   /* ελαφρύ κυανό «φίλτρο» και scanlines πάνω στην εικόνα */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(180deg, transparent 0 .3vh, rgba(0, 0, 0, .12) .3vh .4vh),
+              linear-gradient(180deg, rgba(var(--cy-rgb), .06), transparent 30%, transparent 70%, rgb(from var(--bg-lo) r g b / .55));
+}
+.cam-state {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+  font-family: var(--tech); font-size: 1.8vh; font-weight: 600; letter-spacing: .3em; color: var(--steel); padding: 0 6vh;
+  transition: opacity .3s;
+}
+.cam.playing .cam-state { opacity: 0; }
+.scope { position: absolute; inset: 3.4vh 4vh; pointer-events: none; z-index: 1; }
+.scope i { position: absolute; width: 2.4vh; height: 2.4vh; border: 0 solid rgba(255, 255, 255, .55); }
+.scope i:nth-child(1) { left: 0; top: 0; border-width: .2vh 0 0 .2vh; }
+.scope i:nth-child(2) { right: 0; top: 0; border-width: .2vh .2vh 0 0; }
+.scope i:nth-child(3) { left: 0; bottom: 0; border-width: 0 0 .2vh .2vh; }
+.scope i:nth-child(4) { right: 0; bottom: 0; border-width: 0 .2vh .2vh 0; }
+.scope b { position: absolute; left: 50%; top: 50%; width: 3vh; height: 3vh; translate: -50% -50%; opacity: .4;
+  background: linear-gradient(#fff, #fff) center / 100% 1px no-repeat, linear-gradient(#fff, #fff) center / 1px 100% no-repeat; }
+.cam-top { position: absolute; inset: 1.6vh 2.2vh auto; display: flex; justify-content: space-between; z-index: 2; }
+.cam-top .lbl { color: #fff; text-shadow: 0 0 1vh rgba(0, 0, 0, .8); font-size: 1.55vh; }
+.live { display: inline-flex; align-items: center; gap: .7vh; }
+.live i { width: .9vh; height: .9vh; border-radius: 50%; background: var(--steel); }
+.cam.playing .live i { background: var(--live); box-shadow: 0 0 1vh var(--live); animation: blink 2s steps(1) infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+.cam .hint { z-index: 2; color: #fff; text-shadow: 0 0 1vh #000; }
+
+/* ------------------------------------------------------------------ μουσική */
+.music { top: 41.1vh; height: 17vh; display: grid; grid-template-columns: 12.6vh 1fr auto; gap: 2.4vh; align-items: center; padding: 2.2vh; }
+.art {
+  width: 12.6vh; height: 12.6vh; position: relative; border-radius: .4vh; overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, rgba(var(--cy-rgb), .14), transparent 70%);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.disc {
+  position: absolute; inset: 12%; border-radius: 50%;
+  background: repeating-radial-gradient(circle, rgba(var(--cy-rgb), .2) 0 .1vh, transparent .1vh .55vh),
+              conic-gradient(from 0deg, rgba(var(--cy-rgb), .25), transparent 25%, rgba(var(--cy-rgb), .25) 50%, transparent 75%, rgba(var(--cy-rgb), .25));
+  box-shadow: 0 0 0 1px rgba(var(--cy-rgb), .3);
+}
+.disc::after { content: ""; position: absolute; inset: 42%; border-radius: 50%; background: var(--cy); box-shadow: 0 0 1.4vh var(--cy); }
+.music.playing .disc { animation: spin 6s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+.m-body { min-width: 0; align-self: stretch; display: flex; flex-direction: column; }
+.m-body .ph { margin-bottom: 1vh; padding-bottom: .9vh; white-space: nowrap; }
+.m-title { font-size: 2.3vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-sub { font-size: 1.8vh; color: var(--steel); margin-top: .2vh; }
+.wave { display: flex; align-items: center; gap: .35vh; height: 3vh; margin-top: auto; }
+.wave i { flex: 1; height: 15%; background: rgba(var(--cy-rgb), .45); border-radius: .2vh; }
+.music.playing .wave i { animation: eq 1.1s ease-in-out infinite alternate; background: var(--cy); }
+@keyframes eq { from { height: 12%; } to { height: var(--h, 80%); } }
+.controls { display: flex; align-items: center; gap: 2vh; padding-right: .6vh; }
+.controls span { width: 2.8vh; height: 2.8vh; color: var(--steel); }
+.controls span { transition: color .2s, scale .2s; }
+.controls span.tap { animation: tap .35s var(--ease); }
+@keyframes tap { 40% { color: var(--cy); scale: 1.3; } }
+.controls .play {
+  width: 6.4vh; height: 6.4vh; padding: 1.9vh; border-radius: 50%; color: var(--cy);
+  box-shadow: inset 0 0 0 1px var(--line-hi), 0 0 2.4vh rgba(var(--cy-rgb), .25);
+}
+
+/* ------------------------------------------------------------------ σκηνές */
+.scenes { top: 60.1vh; height: 16.4vh; display: flex; flex-direction: column; }
+.scenes .ph { margin-bottom: 1.4vh; }
+.scene-row { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2vh; }
+.scene {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .7vh;
+  border-radius: .4vh; color: var(--steel); font-size: 1.8vh; font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--line); background: rgba(var(--cy-rgb), .025);
+  transition: background-color .25s, color .25s, box-shadow .3s, scale .35s var(--spring);
+}
+.scene svg { width: 3vh; height: 3vh; }
+.scene.active { color: var(--text); background: rgba(var(--cy-rgb), .12); }
+.scene.active svg { color: var(--cy); filter: drop-shadow(0 0 .8vh rgba(var(--cy-rgb), .7)); }
+.scenes.focused .scene.active { scale: 1.05; box-shadow: inset 0 0 0 1px var(--cy), 0 0 3vh rgba(var(--cy-rgb), .3); }
+
+/* ------------------------------------------------------------------ θέματα */
+:root[data-theme="espresso"] {      /* καφέ, καραμέλα, κρεμ */
+  --bg: #0f0a07; --bg-hi: #2b1d14; --bg-mid: #18100b; --bg-lo: #070403;
+  --panel-hi: 62, 43, 30; --panel-lo: 24, 16, 11;
+  --cy: #e3a96b; --cy-rgb: 227, 169, 107; --spark: #fff1de;
+  --steel: #bca78f; --text: #f5eadb; --alert: #ff6b4a;
+}
+:root[data-theme="amber"] {         /* κεχριμπάρι σε γραφίτη */
+  --bg: #0a0a0b; --bg-hi: #1d1b18; --bg-mid: #121110; --bg-lo: #050505;
+  --panel-hi: 42, 38, 31; --panel-lo: 15, 14, 12;
+  --cy: #ffb547; --cy-rgb: 255, 181, 71; --spark: #fff4e0;
+  --steel: #aaa397; --text: #f4efe7; --alert: #ff5a4a;
+}
+:root[data-theme="titanium"] {      /* λευκό, τιτάνιο */
+  --bg: #08090b; --bg-hi: #1b1e23; --bg-mid: #0f1114; --bg-lo: #040506;
+  --panel-hi: 40, 44, 50; --panel-lo: 14, 15, 18;
+  --cy: #dfe7ef; --cy-rgb: 223, 231, 239; --spark: #ffffff;
+  --steel: #8e97a3; --text: #f6f8fa; --alert: #ff453a;
+}
+
+/* ------------------------------------------------------------------ ρυθμίσεις */
+/* Πάνελ στο κέντρο· το HUD σβήνει (όπως στο άνοιγμα εφαρμογής) και ο πυρήνας μένει αχνός. */
+.settings {
+  left: 50%; top: 50%; width: 100vh; translate: -50% -48%; padding: 3vh 3.4vh 2.6vh;
+  opacity: 0; scale: .97; pointer-events: none;
+  background: linear-gradient(180deg, rgba(var(--panel-hi), .9), rgba(var(--panel-lo), .94));
+}
+.settings[hidden] { display: block; }
+body.settings-open .settings { opacity: 1; scale: 1; translate: -50% -50%; pointer-events: auto; }
+body.settings-open .settings::before { --c: var(--cy); --l: 3.2vh; }
+.settings .ph { margin-bottom: 2.4vh; }
+.settings .ph .ttl { font-size: 2.4vh; color: var(--text); }
+.srow {
+  display: flex; align-items: center; gap: 3vh; padding: 2vh 2.4vh; border-radius: .4vh; margin-bottom: 1.2vh;
+  box-shadow: inset 0 0 0 1px var(--line); background: rgba(var(--cy-rgb), .02);
+  transition: box-shadow .25s, background-color .25s;
+}
+.srow.sel { box-shadow: inset 0 0 0 1px var(--cy), 0 0 3vh rgba(var(--cy-rgb), .18); background: rgba(var(--cy-rgb), .07); }
+.srow .lbl { width: 14vh; flex: none; }
+.srow .val { margin-left: auto; font-size: 2.3vh; font-variant-numeric: tabular-nums; min-width: 8vh; text-align: right; }
+.themes { display: flex; gap: 1.4vh; flex: 1; }
+.swatch {
+  flex: 1; display: flex; align-items: center; gap: 1.2vh; padding: 1.2vh 1.4vh; border-radius: .4vh;
+  font-size: 2vh; color: var(--steel); box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow .25s, color .25s, background-color .25s;
+}
+.swatch i {
+  width: 3.4vh; height: 3.4vh; border-radius: 50%; flex: none;
+  background: radial-gradient(circle at 35% 35%, var(--a) 0 28%, var(--b) 30% 100%);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .15), 0 0 1.6vh var(--a);
+}
+.swatch.on { color: var(--text); background: rgba(var(--cy-rgb), .1); box-shadow: inset 0 0 0 1px var(--cy); }
+.sbar { flex: 1; height: .8vh; border-radius: 1vh; background: rgba(var(--cy-rgb), .12); overflow: hidden; }
+.sbar i { display: block; height: 100%; width: 0; background: var(--cy); box-shadow: 0 0 1.4vh var(--cy); transition: width .25s var(--ease); }
+.settings .foot { margin-top: 2vh; font-size: 1.8vh; color: var(--steel); text-align: right; }
+.settings .foot b { color: var(--cy); font-family: var(--tech); font-weight: 600; }
+
+body.settings-open .panel:not(.settings), body.settings-open .strip { opacity: 0; scale: .97; transition-delay: 0s !important; }
+body.settings-open .wing-l { translate: -4vh 0; }
+body.settings-open .wing-r { translate: 4vh 0; }
+body.settings-open .core-readout, body.settings-open .app span { opacity: 0; transition: opacity .3s !important; }
+
+/* ------------------------------------------------------------------ toast */
+#toast {
+  position: fixed; left: 50%; top: 6.5vh; translate: -50% -2vh;
+  font-family: var(--tech); font-size: 2vh; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: var(--cy);
+  padding: 1.2vh 3vh; border-radius: .4vh; background: rgba(var(--panel-lo), .92);
+  box-shadow: inset 0 0 0 1px var(--line-hi), 0 0 4vh rgba(var(--cy-rgb), .2);
+  opacity: 0; transition: opacity .25s, translate .35s var(--ease); pointer-events: none; z-index: 20;
+}
+#toast.show { opacity: 1; translate: -50% 0; }
+
+/* ------------------------------------------------------------------ εκκίνηση / μεταβάσεις */
+/* Εκκίνηση: ο πυρήνας ανάβει (WebGL), μετά τα πάνελ «σχεδιάζονται» από πάνω προς τα κάτω. */
+.panel, .strip, .topline { clip-path: inset(-10vh -10vh -10vh -10vh); }
+body.booting .panel, body.booting .strip { opacity: 0; clip-path: inset(0 0 100% 0); }
+body.booting .topline { opacity: 0; clip-path: inset(0 50% 0 50%); }
+body.booting .core-readout { opacity: 0; scale: .9; }
+body.booted .panel, body.booted .strip {
+  transition: clip-path .9s var(--ease) calc(1.1s + var(--i) * .13s), opacity .3s calc(1.1s + var(--i) * .13s),
+              box-shadow .35s var(--ease), scale .45s var(--spring), translate .5s var(--ease);
+}
+body.booted .topline { transition: clip-path 1.2s var(--ease) .6s, opacity .4s .6s; }
+body.booted .core-readout { transition: opacity 1s var(--ease) .9s, scale 1.2s var(--ease) .9s; }
+
+/* Μετά την εκκίνηση: γρήγορες επιστροφές (από εφαρμογή ή ρυθμίσεις), χωρίς τις καθυστερήσεις του boot. */
+body.ready .panel, body.ready .strip {
+  transition: opacity .45s var(--ease) calc(var(--i) * .05s), scale .45s var(--spring), translate .5s var(--ease),
+              box-shadow .35s var(--ease), clip-path .5s var(--ease);
+}
+body.ready .core-readout, body.ready .topline { transition: opacity .45s var(--ease), scale .5s var(--ease); }
+
+/* Άνοιγμα εφαρμογής: το HUD σβήνει, το σύμβολο έρχεται μπροστά (WebGL). */
+body.launching .panel, body.launching .strip { opacity: 0; scale: .97; transition-delay: 0s !important; }
+body.launching .wing-l { translate: -4vh 0; }
+body.launching .wing-r { translate: 4vh 0; }
+body.launching .topline, body.launching .core-readout, body.launching .app span { opacity: 0; transition: opacity .3s !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
