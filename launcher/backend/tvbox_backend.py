@@ -26,12 +26,6 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 FRONTEND = REPO / "launcher" / "frontend"
-# Νέο UI (HUD), υπό δοκιμή: πάντα στο /next/. Αν το ~/.config/tvbox/ui γράφει
-# «next», σερβίρεται και στο / (μενού της TV). Επιπλέον λέξεις γίνονται παράμετροι
-# του UI, π.χ. «next stats q=0.75 fps=30» (όπως ?stats=1&q=0.75&fps=30).
-# Ό,τι λείπει (fonts, data, vendor, remote.html) έρχεται από το FRONTEND.
-FRONTEND_NEXT = REPO / "launcher" / "frontend-next"
-UI_FLAG = Path.home() / ".config" / "tvbox" / "ui"
 APPS_FILE = REPO / "apps.yaml"
 CAMERAS_ENV = Path("/etc/tvbox/cameras.env")
 PORT = int(os.environ.get("TVBOX_PORT", "8080"))
@@ -650,17 +644,6 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=ut
         ".jpg": "image/jpeg"}
 
 
-def ui_flags():
-    try:
-        return UI_FLAG.read_text().split()
-    except OSError:
-        return []
-
-
-def ui_next():
-    return "next" in ui_flags()
-
-
 class Handler(BaseHTTPRequestHandler):
     server_version = "tvbox"
 
@@ -707,22 +690,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.client_address[0] not in ("127.0.0.1", "::1"):
                 return self._json({"error": "local only"}, 403)
             return camstream.serve(self, m.group(1))
-        if path in ("/next", "/next/") or path.startswith("/next/"):
-            rel, bases = path[6:] or "index.html", (FRONTEND_NEXT, FRONTEND)
-        elif path in ("/remote", "/remote/"):
-            rel, bases = "remote.html", (FRONTEND,)
-        else:
-            rel = path.lstrip("/") or "index.html"
-            bases = (FRONTEND_NEXT, FRONTEND) if ui_next() else (FRONTEND,)
-        f = next((c for c in ((b / rel).resolve() for b in bases)
-                  if any(b in c.parents for b in bases) and c.is_file()), None)
-        if f is None:
+        rel = "remote.html" if path in ("/remote", "/remote/") else path.lstrip("/") or "index.html"
+        f = (FRONTEND / rel).resolve()
+        if FRONTEND not in f.parents or not f.is_file():
             return self._json({"error": "not found"}, 404)
         data = f.read_bytes()
-        if f == FRONTEND_NEXT / "index.html" and len(ui_flags()) > 1:
-            # οι υπόλοιπες λέξεις του αρχείου (π.χ. «stats q=0.75 aa=0») → παράμετροι του UI
-            extra = " ".join(ui_flags()[1:]).replace('"', "").encode()
-            data = data.replace(b'<body class="booting">', b'<body class="booting" data-ui="' + extra + b'">')
         self.send_response(200)
         self.send_header("Content-Type", MIME.get(f.suffix, "application/octet-stream"))
         self.send_header("Content-Length", str(len(data)))

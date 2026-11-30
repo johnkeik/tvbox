@@ -27,21 +27,23 @@ PiP κάμερας και σελίδα τηλεκοντρόλ για κινητ�
 - **Αλλαγές δικτύου** (NetworkManager, WiFi): η σύνδεσή μας περνάει από WiFi.
   Πες πρώτα το σχέδιο· η νέα σύνδεση επαληθεύεται πριν πειραχτεί η παλιά.
 
-### Νέο UI (HUD, υπό δοκιμή)
+### Μενού (HUD)
 
-- `launcher/frontend-next/`: redesign της αρχικής (three.js, `frontend-next/vendor/three.module.min.js`
-  r170, MIT· γραμματοσειρά Jura, OFL). Ό,τι λείπει από εκεί (fonts, data, icons)
-  έρχεται από το `launcher/frontend/`.
-- Τοπικά: `python3 tools/mock_backend.py` → http://127.0.0.1:8090/ (παλιό UI στο
-  `/old/`, ψεύτικη κάμερα `tools/mock/cam.jpg`). Παράμετροι URL: `?focus=<id>`,
-  `?theme=espresso|amber|titanium`, `?settings=1`, `?stats=1`, `?q=`, `?fps=`, `?aa=0`,
-  `?gl=0`, `?nohud=1`, `?t=`, `?nofocus=1`. Στιγμιότυπα: headless Chrome με
+- `launcher/frontend/`: `index.html`, `hud.css`, `main.js` (δεδομένα, πλοήγηση,
+  ρυθμίσεις), `scene3d.js` (three.js, `vendor/three.module.min.js` r170, MIT),
+  `vendor/qrcode.js` (qrcode-generator, MIT), `remote.html` (κινητό). Γραμματοσειρές
+  Commissioner, Advent Pro, Jura (OFL) στο `fonts/`. Το παλιό UI σβήστηκε.
+- Τοπικά: `python3 tools/mock_backend.py` → http://127.0.0.1:8090/ (ψεύτικη
+  κάμερα `tools/mock/cam.jpg`, ψεύτικα δίκτυα WiFi· κωδικός «wrong» = αποτυχία).
+  Παράμετροι URL: `?focus=<id>`, `?theme=espresso|amber|titanium`,
+  `?settings=1|wifi|pw|power`, `?stats=1`, `?q=`, `?fps=`, `?aa=0`, `?gl=0`,
+  `?nohud=1`, `?t=`, `?nofocus=1`. Στιγμιότυπα: headless Chrome με
   `--use-angle=swiftshader --enable-unsafe-swiftshader --virtual-time-budget=25000`.
-- Στην TV: πάντα στο `/next/`. Το `~/.config/tvbox/ui` με «next» το βάζει στο `/`
-  (μενού)· επιπλέον λέξεις γίνονται παράμετροι, π.χ. `next stats` (fps πάνω δεξιά
-  και κάθε 5″ στο log: `journalctl --user -u tvbox-backend | grep ui:`). Επιστροφή
-  στο παλιό: σβήσε το αρχείο. Μετά από αλλαγή, ξαναφόρτωσε το μενού:
+- Μετά από αλλαγή στην TV, ξαναφόρτωσε το μενού:
   `kill $(pgrep -o -f "[c]lass=tvbox-launcher")` (το kiosk.sh το ξανανοίγει).
+- Ρυθμίσεις (εφαρμογή «Ρυθμίσεις», `internal`): θέμα, ένταση, WiFi (υποσελίδα
+  δικτύων· κωδικός σε πεδίο μέσα στη γραμμή, από πληκτρολόγιο ή το κείμενο του
+  κινητού), κινητό (QR + URL, μη εστιάσιμη), ισχύς (διάλογος, προεπιλογή «Άκυρο»).
 - Πλοήγηση: ↑/↓ σταθερή σειρά στάσεων (widgets, μετά κάθε εφαρμογή χωριστά),
   ←/→ μέσα στο widget, Enter ενέργεια. Η αρχική εστιάζει πάντα στο Stremio.
 - Μετρήσεις στην HD 4000 (1080p, πλήρες 3D, AA): 60 fps, Chrome ~70% ενός πυρήνα,
@@ -124,17 +126,14 @@ systemd --user (linger):
   και το `--start-maximized` του Chrome. Κάθε Chrome έχει `--class=tvbox-<id>`
   και δικό του προφίλ στο `~/.local/share/tvbox/chrome-<id>`. Το μενού **δεν**
   είναι `--kiosk` (πραγματικό fullscreen θα έμενε πάνω από τις εφαρμογές).
-- **Αρχική (smart home)**: πλέγμα γυάλινων καρτών + dock εφαρμογών κάτω στο
-  κέντρο, με μπάρα κατάστασης αριστερά (εορτολόγιο) και δεξιά (ήχος, WiFi, CPU
-  από `/api/status`, μη εστιάσιμη). Γήινη παλέτα (καρυδί, άμμος, ώχρα,
-  φασκόμηλο) σε όλη την αρχική, και τα χρώματα του `apps.yaml`. Κλιματιστικό,
-  Spotify και Σκηνές είναι **μόνο οπτικά** (ο χρήστης θα πει πότε θα τα συνδέσουμε).
+- **Αρχική (HUD)**: πυρήνας 3D στο κέντρο με το ρολόι, πάνελ αριστερά (καιρός,
+  κλιματιστικό, εορτολόγιο/ήλιος) και δεξιά (κάμερα, Spotify, σκηνές, CPU/temp/
+  WiFi/ένταση από `/api/status`), εφαρμογές σε τόξο από κάτω. Θέματα στο `hud.css`
+  (`[data-theme]`), η επιλογή στο localStorage. Κλιματιστικό, Spotify και Σκηνές
+  είναι **μόνο οπτικά** (ο χρήστης θα πει πότε θα τα συνδέσουμε). Καιρός:
+  `/api/weather` → Open-Meteo, cache 10′, πόλη στο `WEATHER_PLACE`.
   Εορτολόγιο: `frontend/data/namedays.json` (alexstyl/Greek-namedays, public
   domain, + συμπληρώσεις Μαρία κ.λπ.)· οι κινητές με τον τύπο του Ορθόδοξου Πάσχα.
-- **Αρχική (λεπτομέρειες)**: ρολόι, καιρός (`/api/weather` → Open-Meteo, cache 10′, πόλη στο
-  `WEATHER_PLACE`) και widget κάμερας. Φόντο = ουρανός πάνω από τον Θερμαϊκό
-  με τον Όλυμπο· τα χρώματα από το ύψος του ήλιου (υπολογίζεται στο `app.js`)
-  και τη συννεφιά. Γραμματοσειρά Commissioner (OFL) τοπικά στο `frontend/fonts/`.
 - **Widget κάμερας**: ffmpeg RTSP stream2 → MJPEG (`CamStream`), ένα κάθε φορά.
   Το frontend το διαβάζει με `fetch` και ζωγραφίζει σε canvas (ανιχνεύει
   κόλλημα, επανασύνδεση). Τρέχει μόνο όσο το μενού έχει εστίαση και είναι στην

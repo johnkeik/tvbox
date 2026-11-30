@@ -4,8 +4,7 @@
     python3 tools/mock_backend.py            → http://127.0.0.1:8090/
     python3 tools/mock_backend.py --port 9000
 
-Σερβίρει το launcher/frontend-next/ στο / (με εφεδρεία το launcher/frontend/
-για ό,τι λείπει: fonts, data, vendor), το παλιό UI στο /old/, και ψεύτικο
+Σερβίρει το launcher/frontend/ (μενού στο /, κινητό στο /remote) και ψεύτικο
 /api/* με τιμές που αλλάζουν λίγο. Η «κάμερα» είναι μια δοκιμαστική εικόνα
 (tools/mock/cam.jpg) σε MJPEG, ώστε να δοκιμάζεται ο ίδιος κώδικας ροής.
 """
@@ -20,8 +19,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
-NEXT = ROOT / "launcher" / "frontend-next"
-OLD = ROOT / "launcher" / "frontend"
+FRONTEND = ROOT / "launcher" / "frontend"
 CAM = ROOT / "tools" / "mock" / "cam.jpg"
 
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -114,10 +112,9 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/cam/"):
             return self._cam()
 
-        if path.startswith("/old/") or path == "/old":
-            rel, bases = path[5:] or "index.html", [OLD]
-        else:
-            rel, bases = path.lstrip("/") or "index.html", [NEXT, OLD]
+        rel, bases = path.lstrip("/") or "index.html", [FRONTEND]
+        if path in ("/remote", "/remote/"):
+            rel = "remote.html"
         if rel.endswith("/"):
             rel += "index.html"
         for base in bases:
@@ -162,5 +159,5 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--port", type=int, default=8090)
     a = p.parse_args()
-    print(f"http://127.0.0.1:{a.port}/  (παλιό UI: /old/)", flush=True)
+    print(f"http://127.0.0.1:{a.port}/  (κινητό: /remote)", flush=True)
     ThreadingHTTPServer(("127.0.0.1", a.port), Handler).serve_forever()

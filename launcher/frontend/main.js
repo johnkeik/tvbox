@@ -25,11 +25,6 @@ function toast(msg, ms = 2500) {
 }
 
 const params = new URLSearchParams(location.search);
-// παράμετροι από το backend (~/.config/tvbox/ui), για δοκιμές στην TV χωρίς αλλαγή URL
-for (const w of (document.body.dataset.ui || '').split(/\s+/).filter(Boolean)) {
-  const [k, v = '1'] = w.split('=');
-  params.set(k, v);
-}
 if (params.has('nohud')) document.body.classList.add('nohud');   // δοκιμή: μόνο η 3D σκηνή
 const timeOffset = params.has('t') ? new Date(params.get('t')) - Date.now() : 0;
 const now = () => new Date(Date.now() + timeOffset);

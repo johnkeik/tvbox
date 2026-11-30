@@ -3,197 +3,194 @@
 <head>
 <meta charset="utf-8">
 <title>tvbox</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="hud.css">
 </head>
 <body class="booting">
 
-<!-- Φόντο: ο ουρανός πάνω από τον Θερμαϊκό, με τον Όλυμπο απέναντι.
-     Τα χρώματα ακολουθούν τη θέση του ήλιου στη Θεσσαλονίκη (app.js → sky). -->
-<div id="sky" aria-hidden="true">
-  <div class="stars"></div>
-  <div class="sun"></div>
-  <svg class="range" viewBox="0 0 1000 120" preserveAspectRatio="none">
-    <path class="far" d="M0 120V106C50 101 90 103 140 99S230 96 270 101 320 109 350 114L380 120Z"/>
-    <path class="olympus" d="M 295 120 C 345 117 385 112 425 104 S 475 92 501 80 529 60 547 48 563 37 575 29 L 583 24 589 27 597 19 605 14 612 17 620 11 628 18 636 22 647 31 C 659 40 671 47 687 56 S 725 72 755 84 800 99 825 103 C880 108 950 110 1000 111 V120Z"/>
-  </svg>
-  <div class="sea">
-    <div class="glint"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  </div>
-</div>
+<!-- 3D σκηνή (three.js): σωματίδια, πυρήνας, ακτίνα εστίασης, εικονίδια εφαρμογών -->
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="vignette" aria-hidden="true"></div>
 
-<header id="corner"><div class="clock" data-clock></div></header>
+<div id="hud">
 
-<main>
-  <section class="view active" id="view-home">
-    <div class="board">
+  <!-- επάνω γραμμή -->
+  <header class="topline">
+    <span class="tag">TVBOX</span><span class="sep"></span><span>ΣΑΛΟΝΙ</span>
+    <span class="grow"></span>
+    <span class="tag dim" id="top-net">NET · –</span><span class="sep"></span><span class="tag" id="top-sys">SYS · OK</span>
+  </header>
 
-      <!-- ρολόι: δεν είναι κάρτα, «αιωρείται» πάνω στον ουρανό -->
-      <div class="now">
-        <div class="greet" id="greet"></div>
-        <div class="clock big" data-clock></div>
-        <div class="date" data-date></div>
-        <div class="sun-times" id="sun-times"></div>
+  <!-- ===================== αριστερή πτέρυγα ===================== -->
+  <section class="panel wing-l weather focusable" id="weather" style="--i:0">
+    <div class="ph"><span class="lbl">WEATHER</span><span class="ttl" id="w-place">Θεσσαλονίκη</span><span class="idx">01</span></div>
+    <div class="w-main">
+      <span class="w-icon" id="w-icon"></span>
+      <div class="w-temp"><span id="w-temp">–</span><sup>°C</sup></div>
+      <div class="w-side">
+        <div class="w-desc" id="w-desc">–</div>
+        <div id="w-kv"></div>
       </div>
+    </div>
+    <ol class="w-days" id="w-days"></ol>
+    <div class="hint"><b>←/→</b> πρόγνωση</div>
+  </section>
 
-      <div class="card cam focusable" id="cam" hidden>
-        <canvas id="cam-canvas" width="640" height="360"></canvas>
-        <div class="cam-state" id="cam-state">Σύνδεση με την κάμερα…</div>
-        <div class="cam-top">
-          <span class="pill" id="cam-name">Κάμερα</span>
-          <span class="pill live"><i></i>Ζωντανά</span>
-        </div>
-        <div class="cam-hint"><b>Enter</b> για πλήρη οθόνη</div>
+  <section class="panel wing-l ac focusable on" id="ac" style="--i:1">
+    <div class="ph"><span class="lbl">CLIMATE</span><span class="ttl">Κλιματιστικό · Σαλόνι</span><span class="idx">02</span></div>
+    <div class="ac-body">
+      <div class="dial">
+        <svg viewBox="0 0 200 200">
+          <circle class="ring" cx="100" cy="100" r="84"/>
+          <circle class="ticks" cx="100" cy="100" r="72" pathLength="100"/>
+          <circle class="level" id="ac-level" cx="100" cy="100" r="84" pathLength="100"/>
+          <circle class="knob" id="ac-knob" r="5" cx="100" cy="16"/>
+        </svg>
+        <div class="dial-val"><span id="ac-temp">22</span><sup>°</sup><small id="ac-state">ΨΥΞΗ · ON</small></div>
       </div>
-
-      <div class="card weather" id="weather">
-        <div class="w-head">
-          <span class="w-icon" id="w-icon"></span>
-          <div>
-            <div class="w-temp" id="w-temp">–</div>
-            <div class="w-desc" id="w-desc">Θεσσαλονίκη</div>
-          </div>
-        </div>
-        <div class="w-facts">
-          <div class="fact"><span class="fi" data-icon="drop"></span><div><b id="w-hum">–</b><small>Υγρασία</small></div></div>
-          <div class="fact"><span class="fi" data-icon="wind"></span><div><b id="w-wind">–</b><small>Άνεμος</small></div></div>
-        </div>
-        <ol class="w-days" id="w-days"></ol>
-      </div>
-
-      <!-- Κλιματιστικό: μόνο οπτικά προς το παρόν (←/→ θερμοκρασία, Enter on/off) -->
-      <div class="card ac focusable on" id="ac" data-action="ac">
-        <div class="card-head">
-          <span class="led"></span>
-          <div><div class="title">Κλιματιστικό</div><div class="sub">Σαλόνι</div></div>
-          <span class="power" data-icon="power"></span>
-        </div>
-        <div class="dial">
-          <svg viewBox="0 0 200 120">
-            <defs>
-              <linearGradient id="ac-grad" x1="0" x2="1">
-                <stop offset="0" stop-color="#a9c27f"/><stop offset="1" stop-color="#e0ad62"/>
-              </linearGradient>
-            </defs>
-            <path class="track" d="M20 110A80 80 0 0 1 180 110"/>
-            <path class="ticks" d="M32 110A68 68 0 0 1 168 110"/>
-            <path class="level" id="ac-level" d="M20 110A80 80 0 0 1 180 110" pathLength="100"/>
-            <circle class="knob" id="ac-knob" r="7" cx="20" cy="110"/>
-          </svg>
-          <div class="dial-value"><span id="ac-temp">22</span><sup>°</sup></div>
-        </div>
+      <div class="ac-side">
+        <div class="kv"><span>ROOM</span><b>23,4°</b></div>
+        <div class="kv"><span>TARGET</span><b id="ac-target">22°</b></div>
+        <div class="kv"><span>FAN</span><b>AUTO</b></div>
         <div class="ac-modes">
-          <span class="mode active" data-icon="snow">Ψύξη</span>
-          <span class="mode" data-icon="sun">Θέρμανση</span>
-          <span class="mode" data-icon="fan">Ανεμιστήρας</span>
-        </div>
-        <div class="card-hint"><b>←/→</b> θερμοκρασία</div>
-      </div>
-
-      <!-- Μουσική (Spotify): μόνο οπτικά προς το παρόν -->
-      <div class="card music focusable" id="music" data-action="music">
-        <div class="art"><div class="disc"></div></div>
-        <div class="track">
-          <div class="src">Spotify</div>
-          <div class="title">Δεν παίζει τίποτα</div>
-          <div class="sub">Σαλόνι</div>
-          <div class="progress"><i></i></div>
-          <div class="controls">
-            <span data-icon="prev"></span><span class="play" data-icon="play"></span><span data-icon="next"></span>
-          </div>
-        </div>
-        <div class="card-hint"><b>Enter</b> αναπαραγωγή</div>
-      </div>
-
-      <!-- Σκηνές: μόνο οπτικά -->
-      <div class="card scenes" id="scenes">
-        <div class="card-head"><div><div class="title">Σκηνές</div><div class="sub">Όλο το σπίτι</div></div></div>
-        <div class="scene-grid">
-          <div class="scene focusable active" data-scene data-icon="film">Ταινία</div>
-          <div class="scene focusable" data-scene data-icon="moon">Νύχτα</div>
-          <div class="scene focusable" data-scene data-icon="sunrise">Πρωί</div>
-          <div class="scene focusable" data-scene data-icon="away">Εκτός σπιτιού</div>
+          <span class="mode active" data-icon="snow"></span>
+          <span class="mode" data-icon="sun"></span>
+          <span class="mode" data-icon="fan"></span>
         </div>
       </div>
     </div>
-
-    <!-- κάτω μπάρα: εορτολόγιο | dock | κατάσταση (μόνο ενδείξεις, όχι εστίαση) -->
-    <div class="status status-left">
-      <span class="si" data-icon="flower"></span>
-      <div class="st">
-        <small id="nd-label">Γιορτάζουν σήμερα</small>
-        <b id="nd-names">–</b>
-      </div>
-    </div>
-
-    <nav class="dock" id="tiles"></nav>
-
-    <div class="status status-right">
-      <div class="stat">
-        <span class="si" data-icon="speaker" id="st-vol-icon"></span>
-        <div class="st"><b id="st-vol">–</b><small id="st-out">Ήχος</small></div>
-      </div>
-      <div class="stat">
-        <span class="si bars" id="st-wifi-bars"><i></i><i></i><i></i><i></i></span>
-        <div class="st"><b id="st-wifi">–</b><small id="st-ssid">WiFi</small></div>
-      </div>
-      <div class="stat">
-        <span class="si" data-icon="chip"></span>
-        <div class="st"><b id="st-cpu">–</b><small id="st-temp">CPU</small></div>
-      </div>
-    </div>
+    <div class="hint"><b>←/→</b> θερμοκρασία · <b>Enter</b> on/off</div>
   </section>
 
-  <section class="view" id="view-settings">
-    <h1>Ρυθμίσεις</h1>
-    <div class="list">
-      <div class="row focusable" id="row-volume" data-action="volume">
-        <span class="label">Ένταση</span>
-        <div class="bar"><i id="vol-bar"></i></div>
-        <span class="value" id="vol-value"></span>
-      </div>
-      <div class="row focusable" data-action="wifi">
-        <span class="label">WiFi</span><span class="value" id="wifi-current"></span>
-      </div>
-      <div class="row focusable" data-action="remote">
-        <span class="label">Τηλεκοντρόλ από κινητό</span><span class="value" id="remote-url"></span>
-      </div>
-      <div class="row focusable" data-action="reboot"><span class="label">Επανεκκίνηση</span></div>
-      <div class="row focusable danger" data-action="poweroff"><span class="label">Τερματισμός</span></div>
+  <section class="strip feast focusable" id="feast" style="--i:2">
+    <span class="si" data-icon="flower"></span>
+    <div class="st">
+      <span class="lbl" id="nd-label">ΕΟΡΤΟΛΟΓΙΟ</span>
+      <b id="nd-names">–</b>
     </div>
-    <div class="hint"><b>←/→</b> ένταση <span class="sep"></span> <b>Enter</b> επιλογή <span class="sep"></span> <b>Esc</b> πίσω</div>
+    <div class="sunarc">
+      <svg viewBox="0 0 200 64">
+        <path class="arc" d="M10 58 Q100 -26 190 58"/>
+        <path class="arc-done" id="sun-done" d="M10 58 Q100 -26 190 58" pathLength="100"/>
+        <line class="hz" x1="0" y1="58" x2="200" y2="58"/>
+        <circle class="sun" id="sun-dot" r="4.5" cx="10" cy="58"/>
+      </svg>
+      <div class="sun-t"><span id="sun-rise">–</span><span id="sun-set">–</span></div>
+    </div>
+    <div class="hint"><b>←/→</b> άλλη μέρα</div>
   </section>
 
-  <section class="view" id="view-wifi">
-    <h1>WiFi</h1>
-    <div class="list" id="wifi-list"><div class="row"><span class="label">Αναζήτηση δικτύων…</span></div></div>
-    <div class="hint"><b>Enter</b> σύνδεση <span class="sep"></span> <b>Esc</b> πίσω</div>
-  </section>
-</main>
-
-<div class="dialog" id="dlg-confirm">
-  <div class="box">
-    <h2 id="confirm-title"></h2>
-    <p id="confirm-text"></p>
-    <div class="buttons">
-      <div class="btn focusable" data-answer="no">Άκυρο</div>
-      <div class="btn focusable danger" data-answer="yes" id="confirm-yes"></div>
-    </div>
+  <!-- ===================== κέντρο ===================== -->
+  <div class="core-readout" id="core">
+    <div class="greet" id="greet"></div>
+    <div class="clock" data-clock></div>
+    <div class="date" data-date></div>
+    <div class="ticker" id="ticker"></div>
   </div>
+  <nav class="apps" id="app-icons"></nav>
+
+  <!-- ===================== δεξιά πτέρυγα ===================== -->
+  <section class="panel wing-r cam focusable" id="cam" style="--i:3" hidden>
+    <canvas id="cam-canvas" width="640" height="360"></canvas>
+    <div class="cam-state" id="cam-state">ΣΥΝΔΕΣΗ…</div>
+    <div class="scope" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+    <div class="cam-top">
+      <span class="lbl"><span id="cam-name">CAM-01</span> · <span class="live"><i></i>LIVE</span></span>
+      <span class="lbl" data-clock-s></span>
+    </div>
+    <div class="hint"><b>Enter</b> πλήρης οθόνη</div>
+  </section>
+
+  <section class="panel wing-r music focusable" id="music" style="--i:4">
+    <div class="art"><div class="disc"></div></div>
+    <div class="m-body">
+      <div class="ph"><span class="lbl">AUDIO · SPOTIFY</span><span class="idx">04</span></div>
+      <div class="m-title">Δεν παίζει τίποτα</div>
+      <div class="m-sub">Σαλόνι · Ηχεία TV</div>
+      <div class="wave" id="wave"></div>
+    </div>
+    <div class="controls">
+      <span data-icon="prev"></span><span class="play" data-icon="play"></span><span data-icon="next"></span>
+    </div>
+    <div class="hint"><b>←/→</b> κομμάτι · <b>Enter</b> αναπαραγωγή</div>
+  </section>
+
+  <section class="panel wing-r scenes focusable" id="scenes" style="--i:5">
+    <div class="ph"><span class="lbl">SCENES</span><span class="ttl">Όλο το σπίτι</span><span class="idx">05</span></div>
+    <div class="scene-row">
+      <div class="scene active" data-scene data-icon="film"><span>Ταινία</span></div>
+      <div class="scene" data-scene data-icon="moon"><span>Νύχτα</span></div>
+      <div class="scene" data-scene data-icon="sunrise"><span>Πρωί</span></div>
+      <div class="scene" data-scene data-icon="away"><span>Εκτός</span></div>
+    </div>
+    <div class="hint"><b>←/→</b> αλλαγή σκηνής</div>
+  </section>
+
+  <section class="strip sys focusable" id="sys" style="--i:6">
+    <div class="gauge" id="g-cpu"><svg viewBox="0 0 40 40"><circle class="g-bg" cx="20" cy="20" r="16"/><circle class="g-val" cx="20" cy="20" r="16" pathLength="100"/></svg>
+      <div class="st"><span class="lbl">CPU</span><b>–</b></div></div>
+    <div class="gauge" id="g-temp"><svg viewBox="0 0 40 40"><circle class="g-bg" cx="20" cy="20" r="16"/><circle class="g-val" cx="20" cy="20" r="16" pathLength="100"/></svg>
+      <div class="st"><span class="lbl">TEMP</span><b>–</b></div></div>
+    <div class="gauge" id="g-wifi"><svg viewBox="0 0 40 40"><circle class="g-bg" cx="20" cy="20" r="16"/><circle class="g-val" cx="20" cy="20" r="16" pathLength="100"/></svg>
+      <div class="st"><span class="lbl">WIFI</span><b>–</b></div></div>
+    <div class="gauge" id="g-vol"><svg viewBox="0 0 40 40"><circle class="g-bg" cx="20" cy="20" r="16"/><circle class="g-val" cx="20" cy="20" r="16" pathLength="100"/></svg>
+      <div class="st"><span class="lbl">VOL</span><b>–</b></div></div>
+    <div class="hint"><b>←/→</b> ένταση · <b>Enter</b> σίγαση</div>
+  </section>
 </div>
 
-<div class="dialog" id="dlg-password">
-  <div class="box">
-    <h2 id="pw-title"></h2>
-    <p>Γράψε τον κωδικό με το πληκτρολόγιο ή από το κινητό (πεδίο κειμένου).</p>
-    <input type="password" id="pw-input" class="focusable" autocomplete="off" spellcheck="false">
-    <div class="buttons">
-      <div class="btn focusable" data-answer="no">Άκυρο</div>
-      <div class="btn focusable" data-answer="yes">Σύνδεση</div>
+<!-- Ρυθμίσεις (ανοίγει από την εφαρμογή «Ρυθμίσεις»): ↑/↓ γραμμή, ←/→ τιμή, Esc πίσω -->
+<section class="panel settings" id="settings" style="--i:0" hidden>
+  <div class="ph"><span class="lbl">SETTINGS</span><span class="ttl" id="s-title">Ρυθμίσεις</span><span class="idx" id="s-idx">00</span></div>
+  <!-- κύρια σελίδα -->
+  <div class="spage" id="s-main">
+    <div class="srow" data-row="theme">
+      <span class="lbl">ΘΕΜΑ</span>
+      <div class="themes" id="themes"></div>
+    </div>
+    <div class="srow" data-row="volume">
+      <span class="lbl">ΕΝΤΑΣΗ</span>
+      <div class="sbar"><i id="s-vol-bar"></i></div>
+      <span class="val" id="s-vol">–</span>
+    </div>
+    <div class="srow" data-row="wifi">
+      <span class="lbl">WIFI</span>
+      <span class="sname" id="s-wifi">–</span>
+      <span class="bars" id="s-wifi-bars"><i></i><i></i><i></i><i></i></span>
+      <span class="go">Δίκτυα <b>›</b></span>
+    </div>
+    <!-- μη εστιάσιμη: μόνο πληροφορία -->
+    <div class="srow info" data-row="remote">
+      <span class="lbl">ΚΙΝΗΤΟ</span>
+      <div class="qr" id="s-qr"></div>
+      <div class="remote-txt"><span>Σκάναρε ή άνοιξε στο κινητό</span><b id="s-remote">–</b></div>
+    </div>
+    <div class="srow" data-row="power">
+      <span class="lbl">ΙΣΧΥΣ</span>
+      <div class="btns">
+        <span class="sbtn" data-action="reboot">Επανεκκίνηση</span>
+        <span class="sbtn danger" data-action="poweroff">Τερματισμός</span>
+      </div>
     </div>
   </div>
-</div>
+  <!-- υποσελίδα WiFi -->
+  <div class="spage" id="s-wifi-page" hidden>
+    <div class="wlist" id="wlist"></div>
+  </div>
+  <div class="foot" id="s-foot"></div>
+
+  <!-- διάλογος επιβεβαίωσης (πάνω από τις ρυθμίσεις) -->
+  <div class="confirm" id="confirm" hidden>
+    <div class="ph"><span class="lbl">CONFIRM</span><span class="ttl" id="c-title"></span></div>
+    <p id="c-text"></p>
+    <div class="btns">
+      <span class="sbtn" data-answer="no">Άκυρο</span>
+      <span class="sbtn danger" data-answer="yes" id="c-yes"></span>
+    </div>
+  </div>
+</section>
 
 <div id="toast"></div>
-<script src="app.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="main.js"></script>
 </body>
 </html>
