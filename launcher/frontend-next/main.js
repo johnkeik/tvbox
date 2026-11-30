@@ -80,9 +80,14 @@ async function initScene() {
 }
 
 // ---------------------------------------------------------------- ρυθμίσεις
-// Πρώτη μορφή: θέμα και ένταση. (WiFi, τηλεκοντρόλ, επανεκκίνηση: στη μεταφορά.)
+// Κύρια σελίδα: θέμα, ένταση, WiFi (→ υποσελίδα δικτύων), κινητό (QR, μόνο
+// πληροφορία), ισχύς (→ διάλογος επιβεβαίωσης). ↑/↓ γραμμή, ←/→ τιμή, Enter, Esc πίσω.
 let settingsOpen = false;
+let sPage = 'main';          // main | wifi
 let sRow = 0;
+let powerSel = 0;
+let confirmBox = null;       // { sel, resolve } όσο είναι ανοιχτός ο διάλογος
+let pwInput = null;          // πεδίο κωδικού WiFi όσο γράφεται
 
 function renderThemes() {
   const box = $('#themes');
@@ -108,12 +113,74 @@ function renderSettingsVolume(v) {
   gauge('g-vol', v.muted ? 0 : v.volume / 100, v.muted ? 'MUTE' : v.volume + '%');
 }
 
+const signalLevel = s => s > 75 ? 4 : s > 50 ? 3 : s > 25 ? 2 : 1;
+const barsHTML = s => [1, 2, 3, 4].map(i => `<i class="${i <= signalLevel(s) ? 'on' : ''}"></i>`).join('');
+const LOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+
+function renderQR(url) {
+  const box = $('#s-qr');
+  if (box.dataset.url === url || typeof qrcode !== 'function') return;
+  const q = qrcode(0, 'M');
+  q.addData(url);
+  q.make();
+  const n = q.getModuleCount();
+  let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
+  box.innerHTML = `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+  box.dataset.url = url;
+}
+
+const FOOT = {
+  theme: '<b>←/→</b> θέμα',
+  volume: '<b>←/→</b> ένταση · <b>Enter</b> σίγαση',
+  wifi: '<b>Enter</b> δίκτυα',
+  power: '<b>←/→</b> επιλογή · <b>Enter</b>',
+  net: '<b>↑/↓</b> δίκτυο · <b>Enter</b> σύνδεση',
+};
+const sRows = () => sPage === 'main' ? $$('#s-main .srow:not(.info)') : $$('#wlist .wrow');
+
 function renderSettingsRows() {
-  $$('#settings .srow').forEach((r, i) => r.classList.toggle('sel', i === sRow));
+  const rows = sRows();
+  sRow = Math.max(0, Math.min(sRow, rows.length - 1));
+  $$('#settings .srow, #settings .wrow').forEach(r => r.classList.remove('sel'));
+  const cur = rows[sRow];
+  cur?.classList.add('sel');
+  if (sPage === 'wifi') cur?.scrollIntoView({ block: 'nearest' });
+  $$('#s-main [data-row="power"] .sbtn').forEach((b, i) =>
+    b.classList.toggle('sel', cur?.dataset.row === 'power' && i === powerSel));
+  const key = sPage === 'main' ? cur?.dataset.row : 'net';
+  $('#s-foot').innerHTML = pwInput
+    ? 'Κωδικός από πληκτρολόγιο ή κινητό · <b>Enter</b> σύνδεση · <b>Esc</b> άκυρο'
+    : `<b>↑/↓</b> επιλογή · ${FOOT[key] || ''} · <b>Esc</b> ${sPage === 'main' ? 'κλείσιμο' : 'πίσω'}`;
+}
+
+function showPage(page) {
+  sPage = page;
+  $('#s-main').hidden = page !== 'main';
+  $('#s-wifi-page').hidden = page !== 'wifi';
+  $('#s-title').textContent = page === 'main' ? 'Ρυθμίσεις' : 'Ρυθμίσεις · WiFi';
+  $('#s-idx').textContent = page === 'main' ? '00' : '01';
+}
+
+async function refreshSettings() {
+  try {
+    const s = await api('state');
+    renderSettingsVolume(s);
+    const url = `http://${s.ip}:${s.port}/remote`;
+    $('#s-remote').textContent = url.replace('http://', '');
+    renderQR(url);
+  } catch { /* */ }
+  try {
+    const st = await api('status');
+    $('#s-wifi').textContent = st.wifi ? st.wifi.ssid : 'Χωρίς σύνδεση';
+    $('#s-wifi-bars').innerHTML = barsHTML(st.wifi ? st.wifi.signal : 0);
+    $('#s-wifi-bars').classList.toggle('off', !st.wifi);
+  } catch { /* */ }
 }
 
 async function openSettings() {
   settingsOpen = true;
+  showPage('main');
   sRow = 0;
   renderThemes();
   renderSettingsRows();
@@ -121,32 +188,174 @@ async function openSettings() {
   scene?.dim(true);
   scene?.focus($('#settings'));
   cam.sync();
-  try { renderSettingsVolume(await api('volume')); } catch { /* */ }
+  refreshSettings();
 }
 
 function closeSettings() {
   settingsOpen = false;
+  if (pwInput) cancelPassword();
   document.body.classList.remove('settings-open');
   scene?.dim(false);
   syncInner();
   cam.sync();
 }
 
-async function settingsKey(k) {
-  const rows = $$('#settings .srow');
-  const row = rows[sRow].dataset.row;
-  const d = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0;
-  if (k === 'ArrowUp' || k === 'ArrowDown') {
-    sRow = (sRow + (k === 'ArrowUp' ? -1 : 1) + rows.length) % rows.length;
-    return renderSettingsRows();
+// ---- WiFi
+async function openWifi() {
+  showPage('wifi');
+  sRow = 0;
+  const list = $('#wlist');
+  list.innerHTML = '<div class="wmsg">Αναζήτηση δικτύων…</div>';
+  renderSettingsRows();
+  let nets = [];
+  try { nets = await api('wifi'); } catch { /* */ }
+  if (sPage !== 'wifi') return;
+  list.innerHTML = nets.length ? '' : '<div class="wmsg">Δεν βρέθηκαν δίκτυα</div>';
+  for (const n of nets) {
+    const r = document.createElement('div');
+    r.className = 'wrow' + (n.active ? ' on' : '');
+    r.dataset.ssid = n.ssid;
+    r.dataset.secure = n.secure ? '1' : '';
+    r.dataset.active = n.active ? '1' : '';
+    r.innerHTML = `<div class="wline"><span class="sname"></span>${n.active ? '<span class="tag">ΣΥΝΔΕΔΕΜΕΝΟ</span>' : ''}
+      <span class="lock">${n.secure ? LOCK : ''}</span><span class="bars">${barsHTML(n.signal)}</span></div>`;
+    r.querySelector('.sname').textContent = n.ssid;
+    list.appendChild(r);
   }
-  if (k === 'Escape' || k === 'Backspace' || k === 'BrowserBack') return closeSettings();
+  renderSettingsRows();
+}
+
+function askPassword(row) {
+  const box = document.createElement('div');
+  box.className = 'pw';
+  box.innerHTML = '<span class="lbl">ΚΩΔΙΚΟΣ</span><input type="password" autocomplete="off" spellcheck="false">';
+  row.appendChild(box);
+  row.classList.add('typing');
+  pwInput = box.querySelector('input');
+  pwInput.focus();
+  renderSettingsRows();
+}
+
+function cancelPassword() {
+  const row = pwInput.closest('.wrow');
+  pwInput.closest('.pw').remove();
+  row.classList.remove('typing');
+  pwInput = null;
+  renderSettingsRows();
+}
+
+async function connectWifi(row, password = '') {
+  const ssid = row.dataset.ssid;
+  if (pwInput) cancelPassword();
+  toast('Σύνδεση · ' + ssid, 45000);
+  let r = { ok: false };
+  try { r = await api('wifi/connect', { ssid, password }); } catch { /* */ }
+  toast(r.ok ? 'Συνδέθηκε · ' + ssid : 'Αποτυχία σύνδεσης', 4000);
+  refreshSettings();
+  if (r.ok && sPage === 'wifi') openWifi();
+}
+
+function wifiEnter(row) {
+  if (!row || row.dataset.active) return;
+  if (row.dataset.secure) return askPassword(row);
+  connectWifi(row);
+}
+
+// ---- ισχύς
+function confirmDialog(title, text, yes) {
+  $('#c-title').textContent = title;
+  $('#c-text').textContent = text;
+  $('#c-yes').textContent = yes;
+  $('#confirm').hidden = false;
+  $('#settings').classList.add('confirming');
+  return new Promise(resolve => {
+    confirmBox = { sel: 0, resolve };
+    renderConfirm();
+  });
+}
+function renderConfirm() {
+  $$('#confirm .sbtn').forEach((b, i) => b.classList.toggle('sel', i === confirmBox.sel));
+}
+function closeConfirm(answer) {
+  const { resolve } = confirmBox;
+  confirmBox = null;
+  $('#confirm').hidden = true;
+  $('#settings').classList.remove('confirming');
+  resolve(answer);
+}
+
+async function power(action) {
+  const yes = action === 'reboot' ? 'Επανεκκίνηση' : 'Τερματισμός';
+  const text = action === 'reboot' ? 'Το tvbox θα ξεκινήσει ξανά σε περίπου ένα λεπτό.'
+                                   : 'Για να ανάψει ξανά, πάτα το κουμπί του Mac mini.';
+  if (await confirmDialog(yes + ';', text, yes) === 'yes') {
+    toast(yes + '…', 60000);
+    api('power', { action }).catch(() => {});
+  }
+}
+
+// ---- πλήκτρα (επιστρέφει true αν το πλήκτρο «καταναλώθηκε»)
+const BACK = ['Escape', 'Backspace', 'BrowserBack'];
+function settingsKey(k) {
+  const d = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0;
+  if (confirmBox) {
+    if (d) { confirmBox.sel = d > 0 ? 1 : 0; renderConfirm(); }
+    else if (k === 'Enter') closeConfirm(confirmBox.sel ? 'yes' : 'no');
+    else if (BACK.includes(k)) closeConfirm('no');
+    else return false;
+    return true;
+  }
+  if (pwInput) {
+    // Ό,τι άλλο (γράμματα, Backspace, ←/→) πάει στο πεδίο.
+    if (k === 'Enter') connectWifi(pwInput.closest('.wrow'), pwInput.value);
+    else if (k === 'Escape' || k === 'BrowserBack') cancelPassword();
+    else return false;
+    return true;
+  }
+  const rows = sRows();
+  if (k === 'ArrowUp' || k === 'ArrowDown') {
+    if (rows.length) sRow = (sRow + (k === 'ArrowUp' ? -1 : 1) + rows.length) % rows.length;
+    renderSettingsRows();
+    return true;
+  }
+  if (BACK.includes(k)) {
+    if (sPage === 'wifi') { showPage('main'); sRow = 2; renderSettingsRows(); refreshSettings(); }
+    else closeSettings();
+    return true;
+  }
+  if (sPage === 'wifi') {
+    if (k === 'Enter') wifiEnter(rows[sRow]);
+    return ['Enter', 'ArrowLeft', 'ArrowRight'].includes(k);
+  }
+  const row = rows[sRow]?.dataset.row;
   if (row === 'theme' && d) {
     const i = THEMES.indexOf(theme);
-    return applyTheme(THEMES[(i + d + THEMES.length) % THEMES.length]);
+    applyTheme(THEMES[(i + d + THEMES.length) % THEMES.length]);
+  } else if (row === 'volume' && d) api('volume', { delta: 5 * d }).then(renderSettingsVolume);
+  else if (row === 'volume' && k === 'Enter') api('volume', { mute: 'toggle' }).then(renderSettingsVolume);
+  else if (row === 'wifi' && k === 'Enter') openWifi();
+  else if (row === 'power' && d) { powerSel = d > 0 ? 1 : 0; renderSettingsRows(); }
+  else if (row === 'power' && k === 'Enter') power(powerSel ? 'poweroff' : 'reboot');
+  else return ['Enter', 'ArrowLeft', 'ArrowRight'].includes(k);
+  return true;
+}
+
+function settingsClick(e) {
+  const t = e.target;
+  if (confirmBox) {
+    const b = t.closest('#confirm .sbtn');
+    if (b) closeConfirm(b.dataset.answer);
+    return;
   }
-  if (row === 'volume' && d) return renderSettingsVolume(await api('volume', { delta: 5 * d }));
-  if (row === 'volume' && k === 'Enter') return renderSettingsVolume(await api('volume', { mute: 'toggle' }));
+  if (pwInput && t.closest('.pw')) return;
+  const sw = t.closest('.swatch');
+  if (sw) return applyTheme(THEMES.find(x => x.id === sw.dataset.theme));
+  const pb = t.closest('[data-row="power"] .sbtn');
+  if (pb) return power(pb.dataset.action);
+  if (t.closest('[data-row="wifi"]')) return openWifi();
+  const wr = t.closest('.wrow');
+  if (wr) { sRow = sRows().indexOf(wr); renderSettingsRows(); return wifiEnter(wr); }
+  if (!t.closest('#settings')) closeSettings();
 }
 function syncScene() { scene?.setActive(active()); }
 
@@ -745,10 +954,7 @@ document.addEventListener('keydown', e => {
   wake();
   if (launching && e.key !== 'Escape') return;
   if (settingsOpen) {
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Backspace', 'BrowserBack'].includes(e.key)) {
-      settingsKey(e.key);
-      e.preventDefault();
-    }
+    if (settingsKey(e.key)) e.preventDefault();
     return;
   }
   switch (e.key) {
@@ -776,12 +982,7 @@ document.addEventListener('mousemove', e => {
   if (el && el !== focused) focus(el);
 });
 document.addEventListener('click', e => {
-  if (settingsOpen) {
-    const sw = e.target.closest('.swatch');
-    if (sw) applyTheme(THEMES.find(t => t.id === sw.dataset.theme));
-    else if (!e.target.closest('#settings')) closeSettings();
-    return;
-  }
+  if (settingsOpen) return settingsClick(e);
   const app = e.target.closest('.app');
   if (app) { focus(app); return enter(); }
   const sc = e.target.closest('[data-scene]');
@@ -833,6 +1034,12 @@ setInterval(() => cam.sync(), 2000);
     document.body.classList.add('booted');
     document.body.classList.remove('booting');
     setTimeout(() => document.body.classList.add('ready'), 3200);
-    if (params.has('settings')) openSettings();   // για δοκιμές
+    // για δοκιμές: ?settings=1 | wifi | pw (κωδικός) | power (διάλογος)
+    const sp = params.get('settings');
+    if (sp) openSettings().then(async () => {
+      if (sp === 'power') power('reboot');
+      if (sp === 'wifi' || sp === 'pw') await openWifi();
+      if (sp === 'pw') { sRow = 1; askPassword(sRows()[1]); pwInput.value = 'κωδικός'; }
+    });
   });
 })();

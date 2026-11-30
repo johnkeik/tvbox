@@ -140,20 +140,57 @@
 
 <!-- Ρυθμίσεις (ανοίγει από την εφαρμογή «Ρυθμίσεις»): ↑/↓ γραμμή, ←/→ τιμή, Esc πίσω -->
 <section class="panel settings" id="settings" style="--i:0" hidden>
-  <div class="ph"><span class="lbl">SETTINGS</span><span class="ttl">Ρυθμίσεις</span><span class="idx">00</span></div>
-  <div class="srow" data-row="theme">
-    <span class="lbl">ΘΕΜΑ</span>
-    <div class="themes" id="themes"></div>
+  <div class="ph"><span class="lbl">SETTINGS</span><span class="ttl" id="s-title">Ρυθμίσεις</span><span class="idx" id="s-idx">00</span></div>
+  <!-- κύρια σελίδα -->
+  <div class="spage" id="s-main">
+    <div class="srow" data-row="theme">
+      <span class="lbl">ΘΕΜΑ</span>
+      <div class="themes" id="themes"></div>
+    </div>
+    <div class="srow" data-row="volume">
+      <span class="lbl">ΕΝΤΑΣΗ</span>
+      <div class="sbar"><i id="s-vol-bar"></i></div>
+      <span class="val" id="s-vol">–</span>
+    </div>
+    <div class="srow" data-row="wifi">
+      <span class="lbl">WIFI</span>
+      <span class="sname" id="s-wifi">–</span>
+      <span class="bars" id="s-wifi-bars"><i></i><i></i><i></i><i></i></span>
+      <span class="go">Δίκτυα <b>›</b></span>
+    </div>
+    <!-- μη εστιάσιμη: μόνο πληροφορία -->
+    <div class="srow info" data-row="remote">
+      <span class="lbl">ΚΙΝΗΤΟ</span>
+      <div class="qr" id="s-qr"></div>
+      <div class="remote-txt"><span>Σκάναρε ή άνοιξε στο κινητό</span><b id="s-remote">–</b></div>
+    </div>
+    <div class="srow" data-row="power">
+      <span class="lbl">ΙΣΧΥΣ</span>
+      <div class="btns">
+        <span class="sbtn" data-action="reboot">Επανεκκίνηση</span>
+        <span class="sbtn danger" data-action="poweroff">Τερματισμός</span>
+      </div>
+    </div>
   </div>
-  <div class="srow" data-row="volume">
-    <span class="lbl">ΕΝΤΑΣΗ</span>
-    <div class="sbar"><i id="s-vol-bar"></i></div>
-    <span class="val" id="s-vol">–</span>
+  <!-- υποσελίδα WiFi -->
+  <div class="spage" id="s-wifi-page" hidden>
+    <div class="wlist" id="wlist"></div>
   </div>
-  <div class="foot"><b>↑/↓</b> επιλογή · <b>←/→</b> αλλαγή · <b>Enter</b> σίγαση · <b>Esc</b> πίσω</div>
+  <div class="foot" id="s-foot"></div>
+
+  <!-- διάλογος επιβεβαίωσης (πάνω από τις ρυθμίσεις) -->
+  <div class="confirm" id="confirm" hidden>
+    <div class="ph"><span class="lbl">CONFIRM</span><span class="ttl" id="c-title"></span></div>
+    <p id="c-text"></p>
+    <div class="btns">
+      <span class="sbtn" data-answer="no">Άκυρο</span>
+      <span class="sbtn danger" data-answer="yes" id="c-yes"></span>
+    </div>
+  </div>
 </section>
 
 <div id="toast"></div>
+<script src="vendor/qrcode.js"></script>
 <script type="module" src="main.js"></script>
 </body>
 </html>

@@ -107,8 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/volume": lambda: state,
             "/api/status": status,
             "/api/weather": weather,
-            "/api/wifi": lambda: [{"ssid": "VODAFONE_2.4", "active": True, "signal": 72, "secure": True},
-                                  {"ssid": "Γειτονας", "active": False, "signal": 31, "secure": True}],
+            "/api/wifi": lambda: (time.sleep(0.8), WIFI)[1],
         }
         if path in api:
             return self._json(api[path]())
@@ -143,7 +142,20 @@ class Handler(BaseHTTPRequestHandler):
                 state["muted"] = not state["muted"]
             state["volume"] = max(0, min(100, state["volume"] + int(body.get("delta", 0))))
             return self._json(state)
+        if path == "/api/wifi/connect":
+            time.sleep(2)
+            ok = body.get("password") != "wrong"
+            if ok:
+                for n in WIFI:
+                    n["active"] = n["ssid"] == body.get("ssid")
+            return self._json({"ok": ok})
         self._json({"ok": True})
+
+
+WIFI = [{"ssid": "VODAFONE_2.4", "active": True, "signal": 72, "secure": True},
+        {"ssid": "VODAFONE_2.4-5G", "active": False, "signal": 58, "secure": True},
+        {"ssid": "Γειτονας", "active": False, "signal": 31, "secure": True},
+        {"ssid": "Cosmote-Guest", "active": False, "signal": 22, "secure": False}]
 
 
 if __name__ == "__main__":
