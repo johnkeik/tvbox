@@ -146,6 +146,19 @@ phase_base_fan() {
   sudo systemctl enable --now mbpfan
 }
 
+phase_base_boot() {
+  log "Αθόρυβη εκκίνηση (GRUB 0″, χωρίς μηνύματα)"
+  if install_file "$REPO_DIR/config/grub/tvbox.cfg" /etc/default/grub.d/tvbox.cfg; then
+    sudo update-grub
+  fi
+  # Αναμονή του EFI (το debian είναι ήδη πρώτο στη σειρά)
+  if command -v efibootmgr >/dev/null && [ -d /sys/firmware/efi ]; then
+    sudo efibootmgr -t 0 >/dev/null || warn "efibootmgr -t 0 απέτυχε"
+  fi
+  # χωρίς motd/«Last login» στο tty1 πριν ανοίξει το X
+  touch "$HOME/.hushlogin"
+}
+
 phase_base() {
   phase_base_hostname
   phase_base_apt
@@ -155,6 +168,7 @@ phase_base() {
   phase_base_network
   phase_base_audio
   phase_base_fan
+  phase_base_boot
 }
 
 # --------------------------------------------------------------------------

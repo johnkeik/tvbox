@@ -203,9 +203,10 @@ systemd --user (linger):
 Home, PiP, σελίδα κινητού). Εκκρεμούν:
 
 - **Φάση 5 (φινίρισμα)**: power-on μετά από διακοπή ρεύματος (`setpci -s 0:1f.0
-  0xa4.b=0` ως systemd service· το LPC είναι `00:1f.0 [8086:1e57]`, σήμερα `0x09`),
-  GRUB timeout 0 + αθόρυβη εκκίνηση, timeout του EFI (`efibootmgr`· το debian
-  είναι ήδη πρώτο).
+  0xa4.b=0` ως systemd service· το LPC είναι `00:1f.0 [8086:1e57]`, σήμερα `0x09`).
+  Έγινε: αθόρυβη εκκίνηση (`./install.sh base_boot`: GRUB 0″ κρυφό,
+  `config/grub/tvbox.cfg`, EFI timeout 0, `~/.hushlogin`). Μενού GRUB στην ανάγκη:
+  αλλαγή από SSH (ή Option στο άναμμα για τον επιλογέα δίσκου του Mac).
 - **Cosmote TV** (πλακίδιο υπάρχει, `type: url`): δοκιμή Widevine
   (`chrome://components`, `chrome://media-internals`). Χαμηλή προτεραιότητα.
 - Με την **LG**: έλεγχος `audio-delay` (HDMI audio και 1080p@60 δουλεύουν).
@@ -213,6 +214,6 @@ Home, PiP, σελίδα κινητού). Εκκρεμούν:
 - **Δεύτερη κάμερα**: ξανατρέχει το `setup.sh` (2 κάμερες → grid δίπλα-δίπλα).
 - Δίκτυο: ο USB αντάπτορας (`wlxd037457e6bb8`, προφίλ `home-wifi-usb`) μπορεί
   να αφαιρεθεί· τότε το Mac mini μένει μόνο στο `192.168.2.9` (ενσωματωμένο,
-  MAC `a8:86:dd:b2:ac:c1` — προτάθηκε κράτηση DHCP). Προαιρετικά 5 GHz
-  (`VODAFONE_2.4-5G`).
+  MAC `a8:86:dd:b2:ac:c1` — προτάθηκε κράτηση DHCP). Το ενσωματωμένο είναι πλέον
+  στο 5 GHz (`VODAFONE_2.4-5G`).
 - Μικρό: στο μενού, ένα ακίνητο ποντίκι πάνω σε πλακίδιο κλέβει την αρχική εστίαση.
