@@ -5,5 +5,8 @@
   "PromotionalTabsEnabled": false,
   "MetricsReportingEnabled": false,
   "BackgroundModeEnabled": false,
-  "HardwareAccelerationModeEnabled": true
+  "HardwareAccelerationModeEnabled": true,
+  "PasswordManagerEnabled": false,
+  "AutofillAddressEnabled": false,
+  "AutofillCreditCardEnabled": false
 }
