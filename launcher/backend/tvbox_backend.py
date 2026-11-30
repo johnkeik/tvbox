@@ -625,6 +625,11 @@ REMOTE_KEYS = {"up": "Up", "down": "Down", "left": "Left", "right": "Right",
                "playpause": "XF86AudioPlay"}
 
 
+# Αιτήματα του κινητού προς το μενού (π.χ. «άνοιξε τις Ρυθμίσεις»): μετρητής που
+# το μενού διαβάζει από το /api/ui όσο έχει εστίαση.
+ui_seq = {"settings": 0}
+
+
 def send_key(name):
     if name in REMOTE_KEYS:
         run(["xdotool", "key", "--clearmodifiers", REMOTE_KEYS[name]])
@@ -678,6 +683,8 @@ class Handler(BaseHTTPRequestHandler):
                                **volume_get()})
         if path == "/api/volume":
             return self._json(volume_get())
+        if path == "/api/ui":
+            return self._json(ui_seq)
         if path == "/api/wifi":
             return self._json(wifi_list())
         if path == "/api/status":
@@ -710,6 +717,9 @@ class Handler(BaseHTTPRequestHandler):
                 apps.launch(b["id"])
             elif path == "/api/home":
                 apps.home()
+            elif path == "/api/settings":
+                apps.home()
+                ui_seq["settings"] += 1
             elif path == "/api/back":
                 send_key("back")
             elif path == "/api/key":

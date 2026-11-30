@@ -103,6 +103,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/state": lambda: {"current": None, "pip": False, "cameras": 1,
                                    "ip": "192.168.2.9", "port": 8080, **state},
             "/api/volume": lambda: state,
+            "/api/ui": lambda: ui_seq,
             "/api/status": status,
             "/api/weather": weather,
             "/api/wifi": lambda: (time.sleep(0.8), WIFI)[1],
@@ -139,6 +140,8 @@ class Handler(BaseHTTPRequestHandler):
                 state["muted"] = not state["muted"]
             state["volume"] = max(0, min(100, state["volume"] + int(body.get("delta", 0))))
             return self._json(state)
+        if path == "/api/settings":
+            ui_seq["settings"] += 1
         if path == "/api/wifi/connect":
             time.sleep(2)
             ok = body.get("password") != "wrong"
@@ -148,6 +151,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": ok})
         self._json({"ok": True})
 
+
+ui_seq = {"settings": 0}
 
 WIFI = [{"ssid": "VODAFONE_2.4", "active": True, "signal": 72, "secure": True},
         {"ssid": "VODAFONE_2.4-5G", "active": False, "signal": 58, "secure": True},

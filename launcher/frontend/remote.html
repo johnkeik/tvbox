@@ -2,158 +2,223 @@
 <html lang="el">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<meta name="theme-color" content="#0b0d12">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f0a07">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>tvbox τηλεκοντρόλ</title>
 <style>
-  :root { --bg: #0b0d12; --card: #171b26; --key: #232838; --press: #3a4258; --fg: #eef0f5; --dim: #8d94a6; }
+  @font-face { font-family: "Commissioner"; src: url(fonts/commissioner-greek.woff2) format("woff2");
+               font-weight: 100 900; unicode-range: U+0370-03FF, U+1F00-1FFF; }
+  @font-face { font-family: "Commissioner"; src: url(fonts/commissioner-latin.woff2) format("woff2");
+               font-weight: 100 900; unicode-range: U+0000-00FF, U+2000-206F, U+2190-2199, U+2212; }
+
+  /* Παλέτα «espresso» του μενού: καφέ, καραμέλα, κρεμ. */
+  :root {
+    --bg: #0f0a07; --bg-hi: #2b1d14;
+    --key: #24180f; --key-hi: #33241a; --press: #4a3524;
+    --line: rgba(227, 169, 107, .16); --cy: #e3a96b; --cy-rgb: 227, 169, 107;
+    --text: #f5eadb; --dim: #bca78f;
+    --gap: 10px;
+    /* Μέγεθος πλήκτρου: χωράει σε πλάτος ΚΑΙ σε ύψος (χωρίς scroll), έως 96px.
+       Ύψος εκτός πλήκτρων ≈ 370px (εφαρμογές, πληκτρολόγηση, κενά). */
+    --k: clamp(52px, min((100vw - 32px - 70px - 2 * var(--gap)) / 3, (100dvh - 370px) / 3), 96px);
+  }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif;
-         padding: 16px; max-width: 460px; margin-inline: auto; user-select: none; -webkit-user-select: none; }
-  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-  header b { font-size: 20px; letter-spacing: .04em; }
-  header span { color: var(--dim); font-size: 13px; }
-  .card { background: var(--card); border-radius: 22px; padding: 16px; margin-bottom: 14px; }
-  button { font: inherit; color: var(--fg); background: var(--key); border: 0; border-radius: 16px;
-           min-height: 56px; font-size: 17px; touch-action: manipulation; }
-  button:active, button.pressed { background: var(--press); transform: scale(.97); }
-  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-  .row + .row { margin-top: 10px; }
-  .dpad { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 76px); gap: 8px;
-          width: min(100%, 300px); margin: 6px auto; }
-  .dpad button { font-size: 26px; border-radius: 18px; }
-  .dpad .ok { border-radius: 50%; font-size: 18px; font-weight: 600; background: #2f3650; }
-  .up { grid-area: 1 / 2; } .left { grid-area: 2 / 1; } .ok { grid-area: 2 / 2; }
-  .right { grid-area: 2 / 3; } .down { grid-area: 3 / 2; }
-  .vol { display: flex; align-items: center; gap: 10px; }
-  .vol button { flex: 1; font-size: 24px; }
-  .vol .level { width: 64px; text-align: center; color: var(--dim); font-variant-numeric: tabular-nums; }
-  textarea { width: 100%; font: inherit; font-size: 17px; color: var(--fg); background: #0e1118;
-             border: 1px solid #2b3142; border-radius: 14px; padding: 12px; resize: none; height: 64px; }
-  .send { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-  h3 { margin: 0 0 10px; font-size: 13px; color: var(--dim); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
-  .apps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-  .apps button { display: flex; align-items: center; gap: 10px; padding: 0 14px; justify-content: flex-start; }
-  .apps img { width: 26px; height: 26px; }
-  #status { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: #2b3142;
-            padding: 8px 16px; border-radius: 12px; font-size: 14px; opacity: 0; transition: opacity .2s; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; overflow: hidden; color: var(--text);
+    background: radial-gradient(120% 60% at 50% 0%, var(--bg-hi), var(--bg) 70%) fixed, var(--bg);
+    font-family: "Commissioner", system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none;
+  }
+  main {
+    height: 100dvh; max-width: 460px; margin: 0 auto;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; justify-content: space-evenly; gap: 14px;
+  }
+
+  button {
+    font: inherit; color: var(--text); border: 1px solid var(--line); border-radius: 18px;
+    background: linear-gradient(180deg, var(--key-hi), var(--key));
+    display: grid; place-items: center; padding: 0; touch-action: manipulation; cursor: pointer;
+    transition: transform .08s, background .08s;
+  }
+  button:active, button.pressed { background: var(--press); transform: scale(.95); }
+  button svg { width: 42%; height: 42%; max-width: 32px; max-height: 32px; }
+  svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---- χειριστήριο: στήλη έντασης + πλέγμα 3×3 */
+  .pad { display: grid; grid-template-columns: 70px repeat(3, var(--k)); gap: var(--gap);
+         justify-content: space-between; }
+  .vol { grid-row: 1 / 4; display: grid; gap: var(--gap);
+         grid-template-rows: 1fr auto 1fr .72fr; }
+  .vol button { border-radius: 16px; }
+  .vol .level { text-align: center; font-size: 13px; line-height: 1.15; color: var(--dim);
+                font-variant-numeric: tabular-nums; }
+  .vol .level b { display: block; color: var(--text); font-size: 17px; font-weight: 600; }
+  .vol .muted b { color: var(--cy); }
+  .grid { grid-column: 2 / 5; grid-row: 1 / 4; display: grid; gap: var(--gap);
+          grid-template-columns: repeat(3, var(--k)); grid-template-rows: repeat(3, var(--k)); }
+  .grid button { color: var(--dim); }
+  .grid .arrow { color: var(--text); }
+  .grid .ok { border-radius: 50%; color: var(--bg); font-weight: 700; font-size: 20px; letter-spacing: .04em;
+              border: 0; background: radial-gradient(circle at 50% 35%, #f0c08c, var(--cy) 60%, #b97f45);
+              box-shadow: 0 0 24px rgba(var(--cy-rgb), .25); }
+  .grid .ok:active { background: #c98f55; }
+  .grid .arrow svg { width: 36%; height: 36%; stroke-width: 2.6; }
+
+  /* ---- εφαρμογές */
+  h3 { margin: 0 0 8px; text-align: center; font-size: 12px; font-weight: 600; color: var(--dim);
+       letter-spacing: .14em; text-transform: uppercase; }
+  .apps { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--gap); }
+  .apps button { aspect-ratio: 1; border: 0; border-radius: 16px; max-height: 72px; width: 100%; }
+  .apps img { width: 46%; height: 46%; }
+
+  /* ---- πληκτρολόγηση */
+  .kbd { border: 1px solid var(--line); border-radius: 22px; padding: 12px;
+         background: rgba(36, 24, 15, .55); display: grid; gap: var(--gap); }
+  .kbd .line { display: grid; grid-template-columns: 1fr 52px; gap: var(--gap); }
+  input { min-width: 0; font: inherit; font-size: 17px; color: var(--text); background: rgba(0, 0, 0, .35);
+          border: 1px solid var(--line); border-radius: 14px; padding: 0 14px; height: 48px; outline: none;
+          user-select: text; -webkit-user-select: text; }
+  input:focus { border-color: rgba(var(--cy-rgb), .55); }
+  input::placeholder { color: #7d6c5c; }
+  .kbd .line .send { color: var(--bg); border: 0; background: var(--cy); }
+  .kbd .row { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: var(--gap); }
+  .kbd .row button { height: 44px; font-size: 15px; color: var(--dim); border-radius: 14px; }
+
+  #status { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%);
+            background: var(--press); padding: 8px 16px; border-radius: 12px; font-size: 14px;
+            opacity: 0; transition: opacity .2s; pointer-events: none; }
   #status.show { opacity: 1; }
 </style>
 </head>
 <body>
-<header><b>tvbox</b><span id="now"></span></header>
+<main>
+  <section class="pad">
+    <div class="vol">
+      <button data-vol="5" aria-label="Δυνατότερα">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <div class="level" id="level">ένταση<b>–</b></div>
+      <button data-vol="-5" aria-label="Χαμηλότερα">
+        <svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button data-mute aria-label="Σίγαση">
+        <svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="m17 9 5 6m0-6-5 6"/></svg></button>
+    </div>
 
-<div class="card">
-  <div class="row">
-    <button data-post="back">↩︎ Πίσω</button>
-    <button data-post="home">⌂ Αρχική</button>
-    <button data-key="playpause">⏯</button>
-  </div>
-  <div class="dpad">
-    <button class="up" data-key="up" aria-label="Πάνω">▲</button>
-    <button class="left" data-key="left" aria-label="Αριστερά">◀</button>
-    <button class="ok" data-key="ok">OK</button>
-    <button class="right" data-key="right" aria-label="Δεξιά">▶</button>
-    <button class="down" data-key="down" aria-label="Κάτω">▼</button>
-  </div>
-</div>
+    <div class="grid">
+      <button data-post="home" aria-label="Αρχική">
+        <svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M6 10v10h12V10"/></svg></button>
+      <button class="arrow" data-key="up" aria-label="Πάνω">
+        <svg viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></svg></button>
+      <button data-post="settings" aria-label="Ρυθμίσεις">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
 
-<div class="card vol">
-  <button data-vol="-5" aria-label="Χαμηλότερα">−</button>
-  <span class="level" id="level">–</span>
-  <button data-vol="5" aria-label="Δυνατότερα">+</button>
-  <button data-mute aria-label="Σίγαση">🔇</button>
-</div>
+      <button class="arrow" data-key="left" aria-label="Αριστερά">
+        <svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+      <button class="ok" data-key="ok">OK</button>
+      <button class="arrow" data-key="right" aria-label="Δεξιά">
+        <svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
 
-<div class="card">
-  <h3>Πληκτρολόγηση</h3>
-  <textarea id="text" placeholder="Κείμενο για την ενεργή εφαρμογή (π.χ. αναζήτηση)"></textarea>
-  <div class="send">
-    <button id="type">Αποστολή</button>
-    <button id="type-enter">Αποστολή + Enter</button>
-  </div>
-  <div class="row" style="margin-top:10px">
-    <button data-key="backspace">⌫</button>
-    <button data-key="space">Κενό</button>
-    <button data-post="pip/toggle">PiP</button>
-  </div>
-</div>
+      <button data-key="back" aria-label="Πίσω">
+        <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button class="arrow" data-key="down" aria-label="Κάτω">
+        <svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>
+      <button data-key="playpause" aria-label="Αναπαραγωγή/Παύση">
+        <svg viewBox="0 0 24 24"><path d="M4 5v14l9-7z" fill="currentColor"/><path d="M16 5v14M20 5v14"/></svg></button>
+    </div>
+  </section>
 
-<div class="card">
-  <h3>Εφαρμογές</h3>
-  <div class="apps" id="apps"></div>
-</div>
+  <section>
+    <h3>Εφαρμογές</h3>
+    <div class="apps" id="apps"></div>
+  </section>
 
+  <section class="kbd">
+    <form class="line" id="form">
+      <input id="text" enterkeyhint="send" autocomplete="off" autocorrect="off"
+             placeholder="Γράψε για την TV…">
+      <button class="send" type="submit" aria-label="Αποστολή">
+        <svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+    </form>
+    <div class="row">
+      <button data-key="backspace" aria-label="Διαγραφή">⌫</button>
+      <button data-key="space">κενό</button>
+      <button data-post="pip/toggle">PiP</button>
+    </div>
+  </section>
+</main>
 <div id="status"></div>
 
 <script>
 'use strict';
+const $ = s => document.querySelector(s);
 const post = (path, body = {}) => fetch('/api/' + path, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 }).then(r => r.json()).catch(() => flash('Χωρίς σύνδεση με το tvbox'));
 
 function flash(msg) {
-  const s = document.getElementById('status');
+  const s = $('#status');
   s.textContent = msg; s.classList.add('show');
   clearTimeout(flash.t); flash.t = setTimeout(() => s.classList.remove('show'), 1500);
 }
 const buzz = () => navigator.vibrate && navigator.vibrate(12);
 
 function showVol(v) {
-  if (v && 'volume' in v) document.getElementById('level').textContent = v.muted ? 'σίγαση' : v.volume + '%';
+  if (!v || !('volume' in v)) return;
+  const l = $('#level');
+  l.innerHTML = `ένταση<b>${v.muted ? 'σίγαση' : v.volume + '%'}</b>`;
+  l.classList.toggle('muted', !!v.muted);
 }
 
-// Βελάκια: κράτημα = επανάληψη.
-document.querySelectorAll('[data-key]').forEach(b => {
+// Πάτημα: στέλνει αμέσως· κράτημα (βελάκια, ένταση, ⌫) = επανάληψη.
+function hold(b, send, repeat) {
   let timer;
-  const send = () => post('key', { key: b.dataset.key });
-  const start = e => {
-    e.preventDefault(); buzz(); send();
-    if (['up', 'down', 'left', 'right', 'backspace'].includes(b.dataset.key)) {
-      timer = setTimeout(function rep() { send(); timer = setTimeout(rep, 120); }, 450);
-    }
-  };
-  const stop = () => clearTimeout(timer);
-  b.addEventListener('pointerdown', start);
+  const stop = () => { clearTimeout(timer); b.classList.remove('pressed'); };
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); buzz(); send(); b.classList.add('pressed');
+    if (repeat) timer = setTimeout(function rep() { send(); timer = setTimeout(rep, 130); }, 450);
+  });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+const REPEAT = ['up', 'down', 'left', 'right', 'backspace'];
+document.querySelectorAll('[data-key]').forEach(b =>
+  hold(b, () => post('key', { key: b.dataset.key }), REPEAT.includes(b.dataset.key)));
+document.querySelectorAll('[data-post]').forEach(b => hold(b, () => post(b.dataset.post), false));
+document.querySelectorAll('[data-vol]').forEach(b =>
+  hold(b, async () => showVol(await post('volume', { delta: +b.dataset.vol })), true));
+hold($('[data-mute]'), async () => showVol(await post('volume', { mute: 'toggle' })), false);
+
+// Κείμενο: το «Αποστολή» του πληκτρολογίου του κινητού (ή το βέλος) στέλνει + Enter.
+$('#form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const t = $('#text');
+  if (t.value) await post('type', { text: t.value });
+  await post('key', { key: 'ok' });
+  t.value = ''; t.blur(); flash('Στάλθηκε');
 });
 
-document.querySelectorAll('[data-post]').forEach(b =>
-  b.addEventListener('click', () => { buzz(); post(b.dataset.post); }));
-document.querySelectorAll('[data-vol]').forEach(b =>
-  b.addEventListener('click', async () => { buzz(); showVol(await post('volume', { delta: +b.dataset.vol })); }));
-document.querySelector('[data-mute]').addEventListener('click', async () => { buzz(); showVol(await post('volume', { mute: 'toggle' })); });
-
-async function sendText(enter) {
-  const t = document.getElementById('text');
-  if (t.value) await post('type', { text: t.value });
-  if (enter) await post('key', { key: 'ok' });
-  t.value = ''; flash('Στάλθηκε');
-}
-document.getElementById('type').addEventListener('click', () => sendText(false));
-document.getElementById('type-enter').addEventListener('click', () => sendText(true));
-
 fetch('/api/apps').then(r => r.json()).then(apps => {
-  const box = document.getElementById('apps');
-  for (const a of apps) {
-    if (a.type === 'internal') continue;
+  const box = $('#apps');
+  for (const a of apps.filter(a => a.type !== 'internal').slice(0, 5)) {
     const b = document.createElement('button');
-    b.innerHTML = `<img src="icons/${a.icon}" alt=""><span></span>`;
+    b.innerHTML = `<img src="icons/${a.icon}" alt="">`;
     b.style.background = a.color;
-    b.querySelector('span').textContent = a.name;
-    b.addEventListener('click', () => { buzz(); post('launch', { id: a.id }); flash('Άνοιγμα ' + a.name); });
+    b.setAttribute('aria-label', a.name);
+    hold(b, () => { post('launch', { id: a.id }); flash('Άνοιγμα ' + a.name); }, false);
     box.appendChild(b);
   }
 });
 
 async function refresh() {
-  try { showVol(await (await fetch('/api/volume')).json()); } catch {}
-  document.getElementById('now').textContent =
-    new Date().toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  try { showVol(await (await fetch('/api/volume')).json()); } catch { /* */ }
 }
 refresh(); setInterval(refresh, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 </script>
 </body>
 </html>

@@ -997,6 +997,17 @@ addEventListener('focus', onShow);
 addEventListener('blur', () => { syncScene(); cam.sync(); });
 addEventListener('resize', () => { layoutApps(); scene?.relayout(); syncInner(); });
 
+// Αιτήματα από το κινητό: το κουμπί «Ρυθμίσεις» αυξάνει έναν μετρητή στο backend.
+let uiSeq = null;
+setInterval(async () => {
+  if (!active()) return;
+  try {
+    const u = await (await fetch('/api/ui')).json();
+    if (uiSeq !== null && u.settings !== uiSeq && !settingsOpen) { wake(); openSettings(); }
+    uiSeq = u.settings;
+  } catch { /* */ }
+}, 700);
+
 // ---------------------------------------------------------------- εκκίνηση
 paintIcons();
 buildWave();

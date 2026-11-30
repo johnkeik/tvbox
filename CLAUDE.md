@@ -111,7 +111,9 @@ systemd --user (linger):
 - **Backend** (stdlib + python3-yaml): σερβίρει `launcher/frontend/`
   (`/` μενού, `/remote` κινητό) και το `/api/*` (apps, launch, home, back,
   key, type, volume, wifi, wifi/connect, pip/toggle, pip/next, power, state,
-  weather, status, cam/<n>.mjpg).
+  weather, status, cam/<n>.mjpg, settings, ui).
+  Το `POST /api/settings` (κουμπί του κινητού) κάνει Home και αυξάνει μετρητή στο
+  `/api/ui`· το μενού τον διαβάζει κάθε 0,7 s όσο έχει εστίαση και ανοίγει τις Ρυθμίσεις.
   Μία «τρέχουσα» εφαρμογή: νέα εφαρμογή ή Home κλείνει την προηγούμενη
   (`keep_alive` → Esc + ελαχιστοποίηση). Μεγιστοποιεί το παράθυρο μόλις
   εμφανιστεί. Βρόχος 2 s: autostart των `background`, ανίχνευση cast, PiP από πάνω.
