@@ -77,7 +77,7 @@ html, body {
   cursor: default; user-select: none;
   -webkit-font-smoothing: antialiased;
 }
-#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; transition: opacity .8s var(--ease); }
 #vignette {
   position: fixed; inset: 0; pointer-events: none;
   background: radial-gradient(ellipse 75% 75% at 50% 45%, transparent 55%, rgb(from var(--bg-lo) r g b / .55) 100%);
@@ -492,6 +492,65 @@ body.settings-open .wing-l { translate: -4vh 0; }
 body.settings-open .wing-r { translate: 4vh 0; }
 body.settings-open .core-readout, body.settings-open .app span { opacity: 0; transition: opacity .3s !important; }
 
+/* ------------------------------------------------------------------ εργασίες (task manager) */
+.tasks {
+  left: 50%; top: 50%; width: 132vh; translate: -50% -48%; padding: 3vh 3.4vh 2.6vh;
+  opacity: 0; scale: .97; pointer-events: none;
+  background: linear-gradient(180deg, rgba(var(--panel-hi), .9), rgba(var(--panel-lo), .94));
+}
+.tasks[hidden] { display: block; }
+body.tasks-open .tasks { opacity: 1; scale: 1; translate: -50% -50%; pointer-events: auto; }
+body.tasks-open .tasks::before { --c: var(--cy); --l: 3.2vh; }
+body.tasks-open .panel:not(.tasks), body.tasks-open .strip { opacity: 0; scale: .97; transition-delay: 0s !important; }
+body.tasks-open .wing-l { translate: -4vh 0; }
+body.tasks-open .wing-r { translate: 4vh 0; }
+body.tasks-open .core-readout, body.tasks-open .app span { opacity: 0; transition: opacity .3s !important; }
+.tasks .ph { margin-bottom: 2.2vh; }
+.tasks .ph .ttl { font-size: 2.4vh; color: var(--text); }
+.tasks .foot { margin-top: 2.2vh; font-size: 1.8vh; color: var(--steel); text-align: right; }
+.tasks .foot b { color: var(--cy); font-family: var(--tech); font-weight: 600; }
+.t-sum { display: grid; grid-template-columns: 16vh 1fr 16vh; gap: 4vh; align-items: center; padding: 0 .4vh 2.4vh; }
+.t-mem { display: flex; align-items: center; gap: 2vh; }
+.t-mem b { font-size: 2.1vh; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.t-cards { display: flex; gap: 2vh; }
+.t-msg { padding: 3vh 0; font-size: 2.1vh; color: var(--steel); }
+.tcard {
+  flex: 1; min-width: 0; max-width: 30vh; position: relative; padding: 2vh 2vh 1.8vh; border-radius: .5vh;
+  display: flex; flex-direction: column; gap: 1.4vh;
+  background: rgba(var(--cy-rgb), .025); box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow .3s var(--ease), background-color .3s, scale .4s var(--spring), opacity .3s;
+}
+.tcard.sel { scale: 1.03; background: rgba(var(--cy-rgb), .07); box-shadow: inset 0 0 0 1px var(--cy), 0 0 3.4vh rgba(var(--cy-rgb), .2); }
+.tcard.gone { opacity: 0; scale: .9; }
+.t-head { display: flex; align-items: center; gap: 1.2vh; min-width: 0; }
+.t-head img, .t-head .t-ico { width: 3.6vh; height: 3.6vh; flex: none; }
+.t-head .t-ico { color: var(--cy); }
+.t-name { font-size: 2.3vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-state {
+  align-self: flex-start; font-family: var(--tech); font-weight: 600; font-size: 1.4vh; letter-spacing: .24em;
+  color: var(--steel); padding: .4vh .9vh; border-radius: .3vh; box-shadow: inset 0 0 0 1px var(--line);
+}
+.t-state.front { color: var(--cy); box-shadow: inset 0 0 0 1px var(--line-hi); }
+.t-state.front::before { content: ""; display: inline-block; width: .8vh; height: .8vh; border-radius: 50%; margin-right: .8vh;
+  background: var(--cy); box-shadow: 0 0 1vh var(--cy); vertical-align: .1vh; }
+.t-gauge { position: relative; width: 13vh; height: 13vh; align-self: center; }
+.t-gauge svg { width: 100%; height: 100%; rotate: -90deg; }
+.t-gauge circle { fill: none; stroke-width: 3; }
+.t-gauge .g-bg { stroke: rgba(var(--cy-rgb), .12); }
+.t-gauge .g-val { stroke: var(--cy); stroke-linecap: round; stroke-dasharray: 0 100;
+  transition: stroke-dasharray .9s var(--ease), stroke .3s; }
+.t-gauge.hot .g-val { stroke: var(--alert); }
+.t-gauge .t-val { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.t-gauge .t-val b { font-family: var(--display); font-size: 4.4vh; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+.t-gauge .t-val span { font-family: var(--tech); font-size: 1.3vh; font-weight: 600; letter-spacing: .26em; color: var(--steel); margin-top: .4vh; }
+.t-spark { width: 100%; height: 5vh; display: block; overflow: visible; }
+.t-spark .area { fill: rgba(var(--cy-rgb), .12); }
+.t-spark .line { fill: none; stroke: var(--cy); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.t-actions { display: flex; flex-direction: column; gap: .8vh; max-height: 0; overflow: hidden; opacity: 0;
+  transition: max-height .35s var(--ease), opacity .25s; }
+.tcard.acting .t-actions { max-height: 20vh; opacity: 1; }
+.t-actions .sbtn { flex: none; padding: 1vh 1.2vh; font-size: 1.9vh; }
+
 /* ------------------------------------------------------------------ toast */
 #toast {
   position: fixed; left: 50%; top: 6.5vh; translate: -50% -2vh;
@@ -527,6 +586,31 @@ body.launching .panel, body.launching .strip { opacity: 0; scale: .97; transitio
 body.launching .wing-l { translate: -4vh 0; }
 body.launching .wing-r { translate: 4vh 0; }
 body.launching .topline, body.launching .core-readout, body.launching .app span { opacity: 0; transition: opacity .3s !important; }
+
+/* ------------------------------------------------------------------ σκηνές Cozy / Fireplace */
+/* Τζάκι (βίντεο) πίσω από το HUD. Μπαίνοντας: τα πάνελ φεύγουν στα πλάγια, ο
+   πυρήνας σβήνει, το τζάκι ανάβει σιγά. Στο Cozy η κάρτα Spotify πάει κάτω δεξιά. */
+#fire { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .7s var(--ease); }
+#fire video { display: block; width: 100%; height: 100%; object-fit: cover; }
+#fire::after {   /* σκιά κάτω δεξιά, να διαβάζεται η κάρτα */
+  content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .8s var(--ease);
+  background: radial-gradient(70vh 45vh at 100% 100%, rgba(0, 0, 0, .55), transparent 70%);
+}
+body.mode #fire { opacity: 1; transition: opacity 1.6s var(--ease) .5s; }
+body.mode-cozy #fire::after { opacity: 1; }
+body.mode #gl { opacity: 0; }
+body.mode .panel, body.mode .strip {
+  transition: translate .9s cubic-bezier(.65, 0, .35, 1) calc(var(--i) * .06s),
+              opacity .6s var(--ease) calc(var(--i) * .06s + .25s),
+              box-shadow .35s var(--ease), scale .45s var(--spring) !important;
+}
+body.mode .wing-l, body.mode .strip.feast { translate: -80vh 0; opacity: 0; }
+body.mode .wing-r, body.mode .strip.sys { translate: 80vh 0; opacity: 0; }
+body.mode .topline, body.mode .core-readout, body.mode .app span { opacity: 0; transition: opacity .4s !important; }
+/* Cozy: η κάρτα Spotify (όπως είναι) κατεβαίνει στη γωνία, κάτω από το Σύστημα. */
+body.mode-cozy #music { translate: 0 calc(100vh - var(--edge) - 58.1vh); opacity: 1;
+  transition: translate 1.1s cubic-bezier(.65, 0, .35, 1) .2s, opacity .4s, box-shadow .35s var(--ease) !important; }
+body.mode-cozy #music .hint { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

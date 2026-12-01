@@ -11,7 +11,9 @@
 import argparse
 import json
 import math
+import os
 import random
+import re
 import time
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,10 +23,51 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "launcher" / "frontend"
 CAM = ROOT / "tools" / "mock" / "cam.jpg"
+# Βίντεο τζακιού: ίδιος φάκελος με την TV (ή TVBOX_MEDIA), π.χ. ένα αντίγραφο με scp.
+MEDIA = Path(os.environ.get("TVBOX_MEDIA", Path.home() / ".local/share/tvbox/media"))
 
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
-        ".jpg": "image/jpeg", ".json": "application/json; charset=utf-8", ".woff2": "font/woff2"}
+        ".jpg": "image/jpeg", ".json": "application/json; charset=utf-8", ".woff2": "font/woff2",
+        ".mp4": "video/mp4"}
+
+
+def serve_file(h, f, ctype):
+    """Αρχείο με υποστήριξη Range (το <video> ζητά κομμάτια για loop/seek)."""
+    size = f.stat().st_size
+    start, end = 0, size - 1
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", h.headers.get("Range", "").strip())
+    if m and (m.group(1) or m.group(2)):
+        if m.group(1):
+            start = int(m.group(1))
+            end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+        else:
+            start = max(0, size - int(m.group(2)))
+        if start > end:
+            h.send_response(416)
+            h.send_header("Content-Range", f"bytes */{size}")
+            h.end_headers()
+            return
+        h.send_response(206)
+        h.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+    else:
+        h.send_response(200)
+    h.send_header("Content-Type", ctype)
+    h.send_header("Content-Length", str(end - start + 1))
+    h.send_header("Accept-Ranges", "bytes")
+    h.end_headers()
+    try:
+        with f.open("rb") as fp:
+            fp.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = fp.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                h.wfile.write(chunk)
+                left -= len(chunk)
+    except (BrokenPipeError, ConnectionResetError):
+        pass
 
 APPS = [
     {"id": "stremio", "name": "Stremio", "icon": "stremio.svg", "color": "#6e4f72", "type": "command"},
@@ -107,6 +150,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/spotify": spotify,
             "/api/ui": lambda: ui_seq,
             "/api/status": status,
+            "/api/tasks": tasks,
             "/api/weather": weather,
             "/api/wifi": lambda: (time.sleep(0.8), WIFI)[1],
         }
@@ -122,6 +166,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path.startswith("/api/cam/"):
             return self._cam()
+        if path.startswith("/media/"):
+            f = (MEDIA / path[len("/media/"):]).resolve()
+            if MEDIA.resolve() in f.parents and f.is_file():
+                return serve_file(self, f, MIME.get(f.suffix, "application/octet-stream"))
+            return self._json({"error": "not found"}, 404)
 
         rel, bases = path.lstrip("/") or "index.html", [FRONTEND]
         if path in ("/remote", "/remote/"):
@@ -150,6 +199,18 @@ class Handler(BaseHTTPRequestHandler):
                 state["muted"] = not state["muted"]
             state["volume"] = max(0, min(100, state["volume"] + int(body.get("delta", 0))))
             return self._json(state)
+        if path == "/api/tasks":
+            a = next((x for x in TASKS if x["id"] == body.get("id")), None)
+            if a and body.get("action") == "close":
+                TASKS.remove(a)
+            elif a and body.get("action") == "front":
+                for x in TASKS:
+                    if x["state"] == "front":
+                        x["state"] = "hidden"
+                a["state"] = "front"
+            return self._json(tasks())
+        if path == "/api/home":
+            ui_seq["home"] += 1
         if path == "/api/settings":
             ui_seq["settings"] += 1
         if path == "/api/spotify":
@@ -172,7 +233,25 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"ok": True})
 
 
-ui_seq = {"settings": 0}
+ui_seq = {"settings": 0, "home": 0}
+
+# Task manager: ψεύτικες εφαρμογές με CPU που «κυματίζει»
+TASKS = [
+    {"id": "menu", "name": "Μενού", "icon": "tvbox.svg", "state": "menu", "closable": False, "base": 30, "mem": 531e6},
+    {"id": "stremio", "name": "Stremio", "icon": "stremio.svg", "color": "#6e4f72", "state": "front", "closable": True, "base": 42, "mem": 820e6},
+    {"id": "youtube", "name": "YouTube", "icon": "youtube.svg", "color": "#a8432f", "state": "hidden", "closable": True, "base": 1, "mem": 336e6},
+    {"id": "spotify", "name": "Spotify", "icon": "spotify.svg", "color": "#3f7a5c", "state": "hidden", "closable": True, "base": 3, "mem": 999e6},
+]
+
+
+def tasks():
+    t = time.time()
+    out = []
+    for i, a in enumerate(TASKS):
+        cpu = max(0, a["base"] * (1 + .35 * math.sin(t / 3 + i)) + random.uniform(-2, 2))
+        out.append({k: v for k, v in a.items() if k != "base"} | {"cpu": round(cpu, 1), "mem": int(a["mem"]), "procs": 6 + i})
+    return {"tasks": out, "mem_total": 8235515904, "mem_used": 2.7e9 + 1e8 * math.sin(t / 7),
+            "temp": 70 + round(3 * math.sin(t / 9)), "ncpu": 4}
 
 # Spotify: SPOTIFY_OFF=1 → «δεν παίζει τίποτα».
 TRACKS = [("Blinding Lights", "The Weeknd", "After Hours", 200000),

@@ -29,6 +29,8 @@ if (params.has('nohud')) document.body.classList.add('nohud');   // δοκιμή
 const timeOffset = params.has('t') ? new Date(params.get('t')) - Date.now() : 0;
 const now = () => new Date(Date.now() + timeOffset);
 const active = () => !document.hidden && (document.hasFocus() || params.has('nofocus'));
+// Σκηνή που καλύπτει την αρχική: 'cozy' (τζάκι + Spotify κάτω δεξιά) | 'fireplace' (μόνο τζάκι)
+let mode = null;
 
 // ---------------------------------------------------------------- θέματα
 // Τα χρώματα κάθε θέματος είναι στο hud.css ([data-theme]). Η επιλογή μένει στον
@@ -78,6 +80,7 @@ async function initScene() {
 // Κύρια σελίδα: θέμα, ένταση, WiFi (→ υποσελίδα δικτύων), κινητό (QR, μόνο
 // πληροφορία), ισχύς (→ διάλογος επιβεβαίωσης). ↑/↓ γραμμή, ←/→ τιμή, Enter, Esc πίσω.
 let settingsOpen = false;
+let tasksOpen = false;
 let sPage = 'main';          // main | wifi
 let sRow = 0;
 let powerSel = 0;
@@ -354,7 +357,7 @@ function settingsClick(e) {
   if (wr) { sRow = sRows().indexOf(wr); renderSettingsRows(); return wifiEnter(wr); }
   if (!t.closest('#settings')) closeSettings();
 }
-function syncScene() { scene?.setActive(active()); }
+function syncScene() { scene?.setActive(active() && !mode); }
 
 // «Ήσυχη» λειτουργία: χωρίς πλήκτρο για 20″, η σκηνή πέφτει στα 30 fps (οι αργές
 // κινήσεις δεν διαφέρουν, η GPU και η θερμοκρασία πέφτουν). Με το πρώτο πλήκτρο: 60.
@@ -419,6 +422,8 @@ const ICONS = {
   moon: '<path d="M19 14.6A7.4 7.4 0 0 1 9.4 5a7.4 7.4 0 1 0 9.6 9.6z"/>',
   sunrise: '<path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 4v4M9.5 6 12 3.5 14.5 6M4.6 11.4l1.5 1.1M19.4 11.4l-1.5 1.1"/>',
   flower: '<circle cx="12" cy="12" r="2.4"/><path d="M12 9.6C10.5 6.5 10.8 4 12 3c1.2 1 1.5 3.5 0 6.6M14.4 12c3.1-1.5 5.6-1.2 6.6 0-1 1.2-3.5 1.5-6.6 0M12 14.4c1.5 3.1 1.2 5.6 0 6.6-1.2-1-1.5-3.5 0-6.6M9.6 12C6.5 13.5 4 13.2 3 12c1-1.2 3.5-1.5 6.6 0"/>',
+  cozy: '<path d="M5 10h11v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M16 11.5h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8.5 3.5c-.8 1 .8 2-.1 3M12 3.5c-.8 1 .8 2-.1 3"/>',
+  fire: '<path d="M12 21c-3.6 0-6-2.4-6-5.6 0-3.4 2.6-5.2 3.4-8.4 1.9 1.3 2.9 3 3 4.8 1-.7 1.6-1.8 1.8-3 2 1.6 3.8 4 3.8 6.6 0 3.2-2.4 5.6-6 5.6z"/><path d="M12 21c-1.5 0-2.6-1-2.6-2.5 0-1.4 1.1-2.3 1.6-3.6 1.7 1 3.6 2.2 3.6 3.6 0 1.5-1.1 2.5-2.6 2.5z"/>',
   away: '<path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"/><path d="M10 19v-4.5h4V19"/>',
 };
 const svgIcon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
@@ -711,7 +716,7 @@ function toggleMusic() { tap($('#music .play')); return spotifyCmd('play-pause')
 const cam = {
   count: 0, n: 1, ctrl: null, lastFrame: 0, retryAt: 0,
 
-  wanted() { return this.count > 0 && active() && !launching && !settingsOpen; },
+  wanted() { return this.count > 0 && active() && !launching && !settingsOpen && !tasksOpen && !mode; },
 
   sync() {
     if (this.wanted()) {
@@ -983,15 +988,241 @@ function restore() {
   cam.sync();
 }
 
+// ---------------------------------------------------------------- εργασίες (task manager)
+// Enter στο πάνελ Σύστημα. Μία κάρτα ανά εφαρμογή που τρέχει (/api/tasks, κάθε 2 s):
+// CPU (% όλου του μηχανήματος, δακτύλιος + γράφημα 60″), μνήμη, κατάσταση.
+// ←/→ κάρτα · ↓/Enter ενέργειες (Μπροστά, Επανεκκίνηση, Κλείσιμο) · ↑/Esc πίσω.
+const T_HIST = 30;
+const T_ACTS = [['front', 'Μπροστά'], ['restart', 'Επανεκκίνηση'], ['close', 'Κλείσιμο']];
+const T_STATE = { front: 'ΜΠΡΟΣΤΑ', hidden: 'ΚΡΥΦΗ', menu: 'ΑΡΧΙΚΗ' };
+let tList = [], tHist = {}, tIdx = 0, tAct = -1, tTimer = null;
+
+const fmtMem = b => b >= 1e9 ? (b / 1073741824).toFixed(1).replace('.', ',') + ' GB' : Math.round(b / 1048576) + ' MB';
+
+async function openTasks() {
+  tasksOpen = true;
+  tIdx = 0; tAct = -1;
+  document.body.classList.add('tasks-open');
+  scene?.dim(true);
+  scene?.focus($('#tasks'));
+  cam.sync();
+  await loadTasks();
+  tIdx = Math.max(0, tList.findIndex(t => t.state === 'front'));
+  renderTaskSel();
+  clearInterval(tTimer);
+  tTimer = setInterval(loadTasks, 2000);
+}
+
+function closeTasks() {
+  if (!tasksOpen) return;
+  tasksOpen = false;
+  clearInterval(tTimer);
+  document.body.classList.remove('tasks-open');
+  scene?.dim(false);
+  syncInner();
+  cam.sync();
+}
+
+async function loadTasks(data) {
+  let d = data;
+  if (!d) { try { d = await api('tasks'); } catch { return; } }
+  if (!tasksOpen) return;
+  for (const t of d.tasks) {
+    const h = tHist[t.id] || (tHist[t.id] = []);
+    if (t.cpu != null) h.push(t.cpu);
+    if (h.length > T_HIST) h.shift();
+  }
+  const ids = d.tasks.map(t => t.id).join();
+  const rebuild = ids !== tList.map(t => t.id).join() || !document.querySelector('.tcard');
+  tList = d.tasks;
+  if (rebuild) buildTaskCards();
+  const cards = $$('.tcard');
+  tList.forEach((t, i) => renderTaskCard(cards[i], t));
+  const cpu = tList.reduce((a, t) => a + (t.cpu || 0), 0);
+  $('#t-cpu').textContent = Math.round(cpu) + '%';
+  $('#t-mem').textContent = `${fmtMem(d.mem_used)} / ${fmtMem(d.mem_total)}`;
+  $('#t-mem-bar').style.width = (100 * d.mem_used / d.mem_total).toFixed(1) + '%';
+  $('#t-temp').textContent = d.temp != null ? d.temp + '°' : '–';
+  $('#t-count').textContent = String(tList.length).padStart(2, '0');
+}
+
+function buildTaskCards() {
+  const box = $('#t-cards');
+  box.innerHTML = tList.length ? '' : '<div class="t-msg">Δεν τρέχει καμία εφαρμογή</div>';
+  for (const t of tList) {
+    const c = document.createElement('div');
+    c.className = 'tcard';
+    c.dataset.id = t.id;
+    const ico = t.id === 'menu' ? `<span class="t-ico">${svgIcon('away')}</span>` : `<img src="icons/${t.icon}" alt="">`;
+    c.innerHTML = `<div class="t-head">${ico}<span class="t-name"></span></div>
+      <span class="t-state"></span>
+      <div class="t-gauge"><svg viewBox="0 0 40 40"><circle class="g-bg" cx="20" cy="20" r="17"/><circle class="g-val" cx="20" cy="20" r="17" pathLength="100"/></svg>
+        <div class="t-val"><b>–</b><span>CPU</span></div></div>
+      <svg class="t-spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="area"/><path class="line"/></svg>
+      <div class="kv"><span>MEM</span><b class="t-mem-v">–</b></div>
+      <div class="t-actions">${t.closable ? T_ACTS.map(([a, l]) => `<span class="sbtn${a === 'close' ? ' danger' : ''}" data-act="${a}">${l}</span>`).join('') : ''}</div>`;
+    c.querySelector('.t-name').textContent = t.name;
+    box.appendChild(c);
+  }
+  tIdx = Math.min(tIdx, Math.max(0, tList.length - 1));
+  tAct = -1;
+  renderTaskSel();
+}
+
+function renderTaskCard(c, t) {
+  if (!c) return;
+  const st = c.querySelector('.t-state');
+  st.textContent = T_STATE[t.state] || t.state;
+  st.className = 't-state ' + t.state;
+  const cpu = t.cpu ?? 0;
+  const g = c.querySelector('.t-gauge');
+  g.querySelector('.g-val').style.strokeDasharray = `${Math.min(100, cpu).toFixed(1)} 100`;
+  g.querySelector('b').textContent = t.cpu == null ? '–' : (cpu < 10 ? cpu.toFixed(1).replace('.', ',') : Math.round(cpu)) + '%';
+  g.classList.toggle('hot', cpu >= 60);
+  c.querySelector('.t-mem-v').textContent = fmtMem(t.mem);
+  // γράφημα: 30 δείγματα (60″), κλίμακα τουλάχιστον 0–20%
+  const h = tHist[t.id] || [];
+  const max = Math.max(20, ...h) * 1.15;
+  const pts = h.map((v, i) => [100 - (h.length - 1 - i) * (100 / (T_HIST - 1)), 30 - 30 * v / max]);
+  if (pts.length > 1) {
+    const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+    c.querySelector('.line').setAttribute('d', line);
+    c.querySelector('.area').setAttribute('d', `${line} L100 30 L${pts[0][0].toFixed(1)} 30 Z`);
+  }
+}
+
+function renderTaskSel() {
+  $$('.tcard').forEach((c, i) => {
+    c.classList.toggle('sel', i === tIdx);
+    c.classList.toggle('acting', i === tIdx && tAct >= 0);
+    c.querySelectorAll('.sbtn').forEach((b, j) => b.classList.toggle('sel', i === tIdx && j === tAct));
+  });
+  const t = tList[tIdx];
+  $('#t-foot').innerHTML = tAct >= 0
+    ? '<b>↑/↓</b> ενέργεια · <b>Enter</b> εκτέλεση · <b>Esc</b> πίσω'
+    : (t?.closable ? '<b>←/→</b> εφαρμογή · <b>↓</b> ενέργειες · ' : '<b>←/→</b> εφαρμογή · ') + '<b>Esc</b> κλείσιμο';
+}
+
+async function taskAction(act) {
+  const t = tList[tIdx];
+  const card = $$('.tcard')[tIdx];
+  if (!t || !card) return;
+  const btn = card.querySelectorAll('.sbtn')[tAct];
+  if (btn) tap(btn);
+  if (act === 'close') card.classList.add('gone');
+  toast({ front: 'Μπροστά', restart: 'Επανεκκίνηση', close: 'Κλείσιμο' }[act] + ' · ' + t.name);
+  tAct = -1;
+  if (act === 'front') closeTasks();
+  try {
+    const d = await api('tasks', { id: t.id, action: act });
+    if (tasksOpen) loadTasks(d);
+  } catch { /* */ }
+  if (tasksOpen) renderTaskSel();
+}
+
+function tasksKey(key) {
+  const n = tList.length;
+  const acts = tList[tIdx]?.closable ? T_ACTS.length : 0;
+  switch (key) {
+    case 'ArrowLeft': case 'ArrowRight':
+      if (tAct < 0 && n) tIdx = Math.min(n - 1, Math.max(0, tIdx + (key === 'ArrowLeft' ? -1 : 1)));
+      break;
+    case 'ArrowDown':
+      if (acts) tAct = Math.min(acts - 1, tAct + 1);
+      break;
+    case 'ArrowUp':
+      if (tAct >= 0) tAct--;
+      break;
+    case 'Enter': case ' ':
+      if (tAct >= 0) { taskAction(T_ACTS[tAct][0]); return true; }
+      if (acts) tAct = 0;
+      break;
+    case 'Escape': case 'Backspace': case 'BrowserBack':
+      if (tAct >= 0) tAct = -1; else closeTasks();
+      break;
+    default: return false;
+  }
+  renderTaskSel();
+  return true;
+}
+
+function tasksClick(e) {
+  const c = e.target.closest('.tcard');
+  if (!c) { if (!e.target.closest('#tasks')) closeTasks(); return; }
+  tIdx = $$('.tcard').indexOf(c);
+  const b = e.target.closest('.sbtn');
+  if (b) { tAct = T_ACTS.findIndex(a => a[0] === b.dataset.act); return taskAction(b.dataset.act); }
+  tAct = tList[tIdx]?.closable ? 0 : -1;
+  renderTaskSel();
+}
+
+// ---------------------------------------------------------------- σκηνές Cozy / Fireplace
+// Τα πάνελ φεύγουν στα πλάγια, ο πυρήνας σβήνει και από πίσω ανάβει το τζάκι
+// (βίντεο σε loop από το backend: /media/fireplace.mp4). Στο Cozy η κάρτα του
+// Spotify μένει κάτω δεξιά (←/→ κομμάτι, Enter αναπαραγωγή)· στο Fireplace φεύγει
+// κι αυτή, η μουσική σταματά και ακούγεται το τρίξιμο της φωτιάς. Η μουσική κάθε
+// σκηνής (playlist ή παύση) είναι στο config/scenes.yaml και την κάνει το backend.
+// Έξοδος: Back/Esc, Home (μετρητής στο /api/ui) ή όταν το μενού χάσει την εστίαση.
+const FIRE_SRC = '/media/fireplace.mp4';
+const SCENE_MODES = ['cozy', 'fireplace'];
+
+function enterMode(m) {
+  if (mode || launching || settingsOpen || tasksOpen) return;
+  mode = m;
+  cam.stop();
+  const v = $('#fire-v');
+  v.muted = m !== 'fireplace';
+  v.src = FIRE_SRC;
+  v.play().catch(() => {});
+  api('scene', { id: m }).catch(() => {});   // Spotify κ.λπ. από το config/scenes.yaml
+  if (m === 'cozy') { focus($('#music')); setMusicPart('controls'); }
+  document.body.classList.add('mode', 'mode-' + m);
+  setTimeout(syncScene, 900);       // η 3D σκηνή σταματά μόλις σβήσει
+}
+
+function exitMode() {
+  if (!mode) return;
+  document.body.classList.remove('mode', 'mode-' + mode);
+  mode = null;
+  const v = $('#fire-v');
+  setTimeout(() => {                // μετά το σβήσιμο: ελευθερώνεται ο αποκωδικοποιητής
+    if (mode) return;
+    v.pause();
+    v.removeAttribute('src');
+    v.load();
+  }, 900);
+  focus($('#scenes'));
+  syncScene();
+  cam.sync();
+}
+
+function modeKey(key) {
+  switch (key) {
+    case 'Escape': case 'Backspace': case 'BrowserBack': exitMode(); return true;
+    case 'ArrowLeft': case 'ArrowRight':
+      if (mode === 'cozy') horizontal(key === 'ArrowLeft' ? -1 : 1);
+      return true;
+    case 'Enter': case ' ':
+      if (mode === 'cozy') toggleMusic();
+      return true;
+    case 'ArrowUp': case 'ArrowDown': return true;
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------- πλήκτρα
 function enter() {
   if (isApp(focused)) return launch(focused);
   switch (focused?.id) {
     case 'cam': return launch(focused);
     case 'ac': $('#ac').classList.toggle('on'); return renderAC();
+    case 'scenes': {
+      const sc = $('[data-scene].active')?.dataset.scene;
+      if (SCENE_MODES.includes(sc)) enterMode(sc);
+      return;
+    }
     case 'music': return musicPart === 'art' ? openSpotify() : toggleMusic();
-    case 'sys': return api('volume', { mute: 'toggle' })
-      .then(v => gauge('g-vol', v.muted ? 0 : v.volume / 100, v.muted ? 'MUTE' : v.volume + '%'));
+    case 'sys': return openTasks();
   }
 }
 
@@ -1000,6 +1231,14 @@ document.addEventListener('keydown', e => {
   if (launching && e.key !== 'Escape') return;
   if (settingsOpen) {
     if (settingsKey(e.key)) e.preventDefault();
+    return;
+  }
+  if (tasksOpen) {
+    if (tasksKey(e.key)) e.preventDefault();
+    return;
+  }
+  if (mode) {
+    if (modeKey(e.key)) e.preventDefault();
     return;
   }
   switch (e.key) {
@@ -1018,7 +1257,7 @@ document.addEventListener('keydown', e => {
 // το «ακίνητο» ποντίκι (mousemove χωρίς κίνηση), για να μην κλέβει την εστίαση.
 let lastMouse = null;
 document.addEventListener('mousemove', e => {
-  if (settingsOpen) return;
+  if (settingsOpen || tasksOpen || mode) return;
   const p = `${e.screenX},${e.screenY}`;
   if (lastMouse === null || lastMouse === p) { lastMouse = p; return; }
   lastMouse = p;
@@ -1028,6 +1267,8 @@ document.addEventListener('mousemove', e => {
 });
 document.addEventListener('click', e => {
   if (settingsOpen) return settingsClick(e);
+  if (tasksOpen) return tasksClick(e);
+  if (mode) return;
   const app = e.target.closest('.app');
   if (app) { focus(app); return enter(); }
   const sc = e.target.closest('[data-scene]');
@@ -1046,17 +1287,26 @@ function onShow() {
 }
 document.addEventListener('visibilitychange', onShow);
 addEventListener('focus', onShow);
-addEventListener('blur', () => { syncScene(); cam.sync(); });
+// Σκηνή ανοιχτή: κλείνει μόνο αν το μενού μείνει χωρίς εστίαση >3 s (π.χ. άνοιξε
+// εφαρμογή)· το Spotify «αρπάζει» την εστίαση για μια στιγμή όταν ξεκινά playlist.
+addEventListener('blur', () => {
+  syncScene(); cam.sync();
+  if (mode) setTimeout(() => { if (mode && !active()) exitMode(); }, 3000);
+});
 addEventListener('resize', () => { layoutApps(); scene?.relayout(); syncInner(); });
 
 // Αιτήματα από το κινητό: το κουμπί «Ρυθμίσεις» αυξάνει έναν μετρητή στο backend.
-let uiSeq = null;
+// Το Home (πλήκτρο ή κινητό) αυξάνει το «home»: κλείνει τις σκηνές Cozy/Fireplace.
+let uiSeq = null, uiHome = null;
 setInterval(async () => {
   if (!active()) return;
   try {
     const u = await (await fetch('/api/ui')).json();
-    if (uiSeq !== null && u.settings !== uiSeq && !settingsOpen) { wake(); openSettings(); }
+    if (uiHome !== null && u.home !== uiHome) { wake(); exitMode(); }
+    if (uiHome !== null && u.home !== uiHome && tasksOpen) closeTasks();
+    if (uiSeq !== null && u.settings !== uiSeq && !settingsOpen) { wake(); exitMode(); closeTasks(); openSettings(); }
     uiSeq = u.settings;
+    uiHome = u.home;
   } catch { /* */ }
 }, 700);
 
@@ -1094,6 +1344,10 @@ setInterval(() => cam.sync(), 2000);
     document.body.classList.add('booted');
     document.body.classList.remove('booting');
     setTimeout(() => document.body.classList.add('ready'), 3200);
+    // για δοκιμές: ?tasks=1 | 2 (με ενέργειες)
+    if (params.get('tasks')) openTasks().then(() => { if (params.get('tasks') === '2') tasksKey('ArrowDown'); });
+    // για δοκιμές: ?scene=cozy | fireplace
+    if (SCENE_MODES.includes(params.get('scene'))) setTimeout(() => enterMode(params.get('scene')), 3500);
     // για δοκιμές: ?settings=1 | wifi | pw (κωδικός) | power (διάλογος)
     const sp = params.get('settings');
     if (sp) openSettings().then(async () => {

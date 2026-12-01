@@ -314,9 +314,36 @@ phase_apps_spotify() {
   apt_install spotify-client playerctl
 }
 
+# Τζάκι για τις σκηνές Cozy/Fireplace: 5,5′ από ένα 10ωρο βίντεο του YouTube, σε
+# loop χωρίς ένωση → ~/.local/share/tvbox/media/fireplace.mp4 (εκτός repo).
+# yt-dlp: το πακέτο του Debian είναι παλιό για το YouTube → venv από PyPI· θέλει
+# και JavaScript runtime (nodejs).
+FIREPLACE_URL="https://www.youtube.com/watch?v=SnhGp-LyVCs"
+FIREPLACE_SECTION="*600-930"
+phase_apps_fireplace() {
+  log "Τζάκι (βίντεο σε loop)"
+  local home media venv
+  home=$(getent passwd "$TV_USER" | cut -d: -f6)
+  media="$home/.local/share/tvbox/media"
+  venv="$home/.local/share/tvbox/ytdlp"
+  [[ -f "$media/fireplace.mp4" ]] && return 0
+  apt_install python3-venv nodejs ffmpeg
+  mkdir -p "$media"
+  [[ -x "$venv/bin/yt-dlp" ]] || python3 -m venv "$venv"
+  "$venv/bin/pip" install -q -U "yt-dlp[default]"
+  if [[ ! -f "$media/fireplace-src.mp4" ]]; then
+    "$venv/bin/yt-dlp" --js-runtimes node -q --no-warnings -f "299+140/bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]" \
+      --download-sections "$FIREPLACE_SECTION" --force-keyframes-at-cuts --merge-output-format mp4 \
+      -o "$media/fireplace-src.mp4" "$FIREPLACE_URL"
+  fi
+  "$REPO_DIR/launcher/fireplace/make_loop.sh" "$media/fireplace-src.mp4" "$media/fireplace.mp4"
+  rm -f "$media/fireplace-src.mp4"
+}
+
 phase_apps() {
   phase_apps_stremio
   phase_apps_spotify
+  phase_apps_fireplace
 }
 
 # --------------------------------------------------------------------------

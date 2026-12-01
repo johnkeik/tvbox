@@ -9,6 +9,8 @@ Environment=XAUTHORITY=%h/.Xauthority
 Environment=LANG=el_GR.UTF-8
 Restart=always
 RestartSec=2
+# Οι εφαρμογές που ανοίγει (κρυφό Spotify/YouTube) επιζούν από ένα restart του backend.
+KillMode=process
 
 [Install]
 WantedBy=default.target

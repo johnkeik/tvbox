@@ -1,0 +1,8 @@
+# Σκηνές του μενού (πάνελ «Σκηνές», Enter). Το backend το διαβάζει σε κάθε έναρξη σκηνής.
+#   spotify: <link ή URI playlist/άλμπουμ>  → παίζει μόνο αν δεν παίζει ήδη κάτι
+#   spotify: pause                          → σταματά τη μουσική
+# Link: Spotify → ⋯ → Κοινοποίηση → Αντιγραφή συνδέσμου (το ?si=… αγνοείται).
+cozy:
+  spotify: https://open.spotify.com/playlist/0Zw0janNAsGOfS0XbV7fPB
+fireplace:
+  spotify: pause

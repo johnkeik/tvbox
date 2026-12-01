@@ -26,7 +26,10 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 FRONTEND = REPO / "launcher" / "frontend"
+# Μεγάλα αρχεία (π.χ. το βίντεο του τζακιού), εκτός repo: ./install.sh apps_fireplace
+MEDIA = Path(os.environ.get("TVBOX_MEDIA", Path.home() / ".local/share/tvbox/media"))
 APPS_FILE = REPO / "apps.yaml"
+SCENES_FILE = REPO / "config" / "scenes.yaml"
 CAMERAS_ENV = Path("/etc/tvbox/cameras.env")
 PORT = int(os.environ.get("TVBOX_PORT", "8080"))
 LAUNCHER_WINDOW = r"tvbox-launcher"
@@ -110,11 +113,147 @@ def show_launcher():
 # Εφαρμογές
 # --------------------------------------------------------------------------
 
+PIDS_FILE = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "tvbox-pids.json"
+
+
+def proc_start(pid):
+    """Χρόνος εκκίνησης διεργασίας (ώστε ένα PID που ξαναδόθηκε να μη μετρά)."""
+    try:
+        return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19])
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def load_pids():
+    try:
+        return {k: tuple(v) for k, v in json.loads(PIDS_FILE.read_text()).items()}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_pids(pids):
+    try:
+        PIDS_FILE.write_text(json.dumps(pids))
+    except OSError:
+        pass
+
+
+class Tasks:
+    """Task manager: για κάθε εφαρμογή που τρέχει, το δέντρο διεργασιών της με
+    CPU (% όλου του μηχανήματος) και μνήμη (PSS: τα κοινά κομμάτια του Chrome
+    μοιράζονται, δεν μετρούν πολλές φορές)."""
+    HZ = os.sysconf("SC_CLK_TCK")
+    NCPU = os.cpu_count() or 1
+
+    def __init__(self):
+        self.prev = {}          # id → (ticks, χρόνος)
+        self.kids = {}
+        self.ticks = {}
+
+    def scan(self):
+        kids, ticks = {}, {}
+        for d in Path("/proc").iterdir():
+            if not d.name.isdigit():
+                continue
+            try:
+                f = (d / "stat").read_text().rsplit(")", 1)[1].split()
+            except (OSError, IndexError):
+                continue
+            pid = int(d.name)
+            kids.setdefault(int(f[1]), []).append(pid)
+            ticks[pid] = int(f[11]) + int(f[12])
+        self.kids, self.ticks = kids, ticks
+
+    def tree(self, root):
+        if not self.kids:
+            self.scan()
+        out, stack = [], [root]
+        while stack:
+            p = stack.pop()
+            out.append(p)
+            stack.extend(self.kids.get(p, []))
+        return out
+
+    @staticmethod
+    def pss(pids):
+        kb = 0
+        for p in pids:
+            try:
+                for line in Path(f"/proc/{p}/smaps_rollup").read_text().splitlines():
+                    if line.startswith("Pss:"):
+                        kb += int(line.split()[1])
+                        break
+            except (OSError, ValueError):
+                pass
+        return kb * 1024
+
+    def usage(self, key, root):
+        pids = self.tree(root)
+        t = sum(self.ticks.get(p, 0) for p in pids)
+        now = time.monotonic()
+        prev, self.prev[key] = self.prev.get(key), (t, now)
+        cpu = None
+        if prev and now > prev[1]:
+            cpu = round(100 * (t - prev[0]) / self.HZ / (now - prev[1]) / self.NCPU, 1)
+        return {"cpu": max(0.0, cpu) if cpu is not None else None, "mem": self.pss(pids), "procs": len(pids)}
+
+    def list(self):
+        self.scan()
+        out = []
+        menu = find_windows(LAUNCHER_WINDOW)
+        mpid = run(["xdotool", "getwindowpid", str(int(menu[0], 16))]).strip() if menu else ""
+        if mpid.isdigit():
+            out.append({"id": "menu", "name": "Μενού", "icon": "tvbox.svg", "state": "menu",
+                        "closable": False, **self.usage("menu", int(mpid))})
+        for a in apps.apps:
+            if a["type"] == "internal":
+                continue
+            pid = apps.root_pid(a["id"])
+            if not pid and a.get("window"):       # π.χ. ανοιγμένο πριν από τα αποθηκευμένα PIDs
+                ws = find_windows(a["window"])
+                w = run(["xdotool", "getwindowpid", str(int(ws[0], 16))]).strip() if ws else ""
+                pid = int(w) if w.isdigit() else None
+            if not pid:
+                continue
+            state = "front" if apps.current == a["id"] else "hidden"
+            out.append({"id": a["id"], "name": a["name"], "icon": a.get("icon"), "color": a.get("color"),
+                        "state": state, "closable": True, **self.usage(a["id"], pid)})
+        mem = {}
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            k, v = line.split(":", 1)
+            mem[k] = int(v.split()[0]) * 1024
+        return {"tasks": out, "mem_total": mem.get("MemTotal"),
+                "mem_used": mem.get("MemTotal", 0) - mem.get("MemAvailable", 0),
+                "temp": cpu_temp(), "ncpu": self.NCPU}
+
+    def action(self, app_id, action):
+        if app_id not in apps.by_id:
+            return
+        if action == "front":
+            apps.launch(app_id)
+        elif action == "close":
+            apps.close(app_id)
+        elif action == "restart":
+            was_front = apps.current == app_id
+            apps.close(app_id)
+            for _ in range(20):
+                if not apps.running(app_id):
+                    break
+                time.sleep(0.25)
+            apps.suppressed.discard(app_id)
+            if was_front:
+                apps.launch(app_id)
+            else:
+                apps.start(app_id, background=True)
+
+
 class Apps:
     def __init__(self):
         self.lock = threading.RLock()
         self.procs = {}          # id → Popen
         self.current = None      # id της εφαρμογής που είναι μπροστά
+        self.suppressed = set()  # background εφαρμογές που έκλεισε ο χρήστης: όχι autostart
+        self.pids = load_pids()  # id → (pid, starttime): και για εφαρμογές πριν από restart
         self.load()
 
     def load(self):
@@ -140,9 +279,18 @@ class Apps:
             cmd[0] = str(REPO / cmd[0])
         return cmd
 
-    def running(self, app_id):
+    def root_pid(self, app_id):
+        """PID από τον οποίο ξεκίνησε η εφαρμογή (ή None αν έχει τελειώσει)."""
         p = self.procs.get(app_id)
         if p and p.poll() is None:
+            return p.pid
+        pid, start = self.pids.get(app_id, (None, None))
+        if pid and start and proc_start(pid) == start:
+            return pid
+        return None
+
+    def running(self, app_id):
+        if self.root_pid(app_id):
             return True
         app = self.by_id[app_id]
         return bool(app.get("window") and find_windows(app["window"]))
@@ -150,9 +298,11 @@ class Apps:
     def start(self, app_id, background=False):
         app = self.by_id[app_id]
         log("start", app_id, "(background)" if background else "")
-        self.procs[app_id] = subprocess.Popen(
+        p = self.procs[app_id] = subprocess.Popen(
             self.command(app), cwd=REPO, start_new_session=True,
             stdout=open(LOGDIR / f"{app_id}.log", "w"), stderr=subprocess.STDOUT)
+        self.pids[app_id] = (p.pid, proc_start(p.pid))
+        save_pids(self.pids)
         threading.Thread(target=self._on_window, args=(app, background), daemon=True).start()
 
     def _on_window(self, app, background, timeout=90):
@@ -182,6 +332,7 @@ class Apps:
             if app["type"] == "internal":
                 return
             camstream.stop_all()  # το μενού κρύβεται· η κάμερα μένει ελεύθερη
+            self.suppressed.discard(app_id)
             if app_id != "spotify":
                 spotify_cmd("pause")  # εφαρμογή με ήχο → παύση της μουσικής (όχι αυτόματη συνέχεια)
             if self.current and self.current != app_id:
@@ -212,15 +363,33 @@ class Apps:
         log("stop", app_id)
         if app.get("close"):
             run(shlex.split(app["close"]))
-        p = self.procs.pop(app_id, None)
-        if p and p.poll() is None:
+        pid = self.root_pid(app_id)
+        self.procs.pop(app_id, None)
+        if pid:
+            tasks.scan()
+            for target in tasks.tree(pid):       # όλο το δέντρο (και ό,τι έκανε setsid)
+                try:
+                    os.kill(target, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
             try:
-                os.killpg(p.pid, signal.SIGTERM)
-            except ProcessLookupError:
+                os.killpg(pid, signal.SIGTERM)    # και η ομάδα διεργασιών (start_new_session)
+            except (ProcessLookupError, PermissionError):
                 pass
+        if self.pids.pop(app_id, None):
+            save_pids(self.pids)
         if app.get("window"):
             for wid in find_windows(app["window"]):
                 close_window(wid)
+
+    def close(self, app_id):
+        """Κλείσιμο από τον task manager: και οι background μένουν κλειστές."""
+        with self.lock:
+            self.suppressed.add(app_id)
+            self.stop(app_id)
+            if self.current == app_id:
+                self.current = None
+                show_launcher()
 
     def home(self):
         with self.lock:
@@ -231,7 +400,7 @@ class Apps:
 
     def autostart(self):
         for a in self.apps:
-            if a.get("background") and not self.running(a["id"]):
+            if a.get("background") and a["id"] not in self.suppressed and not self.running(a["id"]):
                 self.start(a["id"], background=True)
 
 
@@ -596,6 +765,57 @@ def spotify_cmd(action):
         run(["playerctl", "-p", "spotify", action], timeout=3)
 
 
+def spotify_uri(link):
+    """https://open.spotify.com/playlist/<id>?si=… → spotify:playlist:<id> (ή ήδη URI)."""
+    m = re.match(r"https?://open\.spotify\.com/(?:intl-[a-z]+/)?(playlist|album|track|artist)/([A-Za-z0-9]+)", link)
+    if m:
+        return f"spotify:{m.group(1)}:{m.group(2)}"
+    return link if re.fullmatch(r"spotify:[a-z]+:[A-Za-z0-9]+", link) else None
+
+
+def scene_start(sid):
+    """Ενέργειες σκηνής από το config/scenes.yaml (το οπτικό μέρος είναι στο μενού)."""
+    try:
+        scenes = yaml.safe_load(SCENES_FILE.read_text()) or {}
+    except (OSError, yaml.YAMLError) as e:
+        print("scenes.yaml:", e, flush=True)
+        return
+    sp = str((scenes.get(sid) or {}).get("spotify") or "")
+    print(f"scene {sid}", flush=True)
+    if sp == "pause":
+        spotify_cmd("pause")
+    elif sp and spotify_uri(sp):
+        threading.Thread(target=scene_play, args=(spotify_uri(sp),), daemon=True).start()
+
+
+def scene_play(uri):
+    """Playlist στο κρυφό Spotify, μόνο αν δεν παίζει ήδη κάτι."""
+    if not apps.running("spotify"):          # κλειστό → ανοίγει κρυφό και περιμένουμε το MPRIS
+        apps.suppressed.discard("spotify")
+        apps.start("spotify", background=True)
+    for _ in range(40):
+        if "spotify" in run(["playerctl", "-l"]).split():
+            break
+        time.sleep(0.5)
+    else:
+        log("scene: Spotify δεν απάντησε")
+        return
+    if spotify_state()["status"] == "Playing":
+        return
+    run(["playerctl", "-p", "spotify", "open", uri], timeout=5)
+    # Το OpenUri φέρνει μπροστά το παράθυρο του Spotify (στη μέση της οθόνης): ξανά
+    # κρυφό όσο πιο γρήγορα γίνεται, εκτός αν το Spotify είναι η τρέχουσα εφαρμογή.
+    for _ in range(30):
+        if apps.current == "spotify":
+            return
+        for wid in find_windows(apps.by_id["spotify"]["window"]):
+            if "_NET_WM_STATE_HIDDEN" not in run(["xprop", "-id", wid, "_NET_WM_STATE"]):
+                minimize(wid)
+        time.sleep(0.1)
+    if apps.current is None:
+        show_launcher()
+
+
 def nm_split(line):
     """Χωρίζει γραμμή `nmcli -t` στα ':' που δεν είναι escaped."""
     return [f.replace("\\:", ":") for f in re.split(r"(?<!\\):", line)]
@@ -649,7 +869,8 @@ REMOTE_KEYS = {"up": "Up", "down": "Down", "left": "Left", "right": "Right",
 
 # Αιτήματα του κινητού προς το μενού (π.χ. «άνοιξε τις Ρυθμίσεις»): μετρητής που
 # το μενού διαβάζει από το /api/ui όσο έχει εστίαση.
-ui_seq = {"settings": 0}
+# Το «home» αυξάνεται σε κάθε Home: το μενού κλείνει τις σκηνές Cozy/Fireplace.
+ui_seq = {"settings": 0, "home": 0}
 
 
 def send_key(name):
@@ -668,7 +889,45 @@ def type_text(text):
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
         ".json": "application/json; charset=utf-8", ".ico": "image/x-icon", ".woff2": "font/woff2",
-        ".jpg": "image/jpeg"}
+        ".jpg": "image/jpeg", ".mp4": "video/mp4"}
+
+
+def serve_file(h, f, ctype):
+    """Αρχείο με υποστήριξη Range (το <video> ζητά κομμάτια για loop/seek)."""
+    size = f.stat().st_size
+    start, end = 0, size - 1
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", h.headers.get("Range", "").strip())
+    if m and (m.group(1) or m.group(2)):
+        if m.group(1):
+            start = int(m.group(1))
+            end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+        else:
+            start = max(0, size - int(m.group(2)))
+        if start > end:
+            h.send_response(416)
+            h.send_header("Content-Range", f"bytes */{size}")
+            h.end_headers()
+            return
+        h.send_response(206)
+        h.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+    else:
+        h.send_response(200)
+    h.send_header("Content-Type", ctype)
+    h.send_header("Content-Length", str(end - start + 1))
+    h.send_header("Accept-Ranges", "bytes")
+    h.end_headers()
+    try:
+        with f.open("rb") as fp:
+            fp.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = fp.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                h.wfile.write(chunk)
+                left -= len(chunk)
+    except (BrokenPipeError, ConnectionResetError):
+        pass
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -713,6 +972,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(wifi_list())
         if path == "/api/status":
             return self._json(status())
+        if path == "/api/tasks":
+            return self._json(tasks.list())
         if path == "/api/weather":
             w = weather.get()
             return self._json(w) if w else self._json({"error": "unavailable"}, 503)
@@ -721,6 +982,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.client_address[0] not in ("127.0.0.1", "::1"):
                 return self._json({"error": "local only"}, 403)
             return camstream.serve(self, m.group(1))
+        if path.startswith("/media/"):
+            f = (MEDIA / path[len("/media/"):]).resolve()
+            if MEDIA.resolve() not in f.parents or not f.is_file():
+                return self._json({"error": "not found"}, 404)
+            return serve_file(self, f, MIME.get(f.suffix, "application/octet-stream"))
         rel = "remote.html" if path in ("/remote", "/remote/") else path.lstrip("/") or "index.html"
         f = (FRONTEND / rel).resolve()
         if FRONTEND not in f.parents or not f.is_file():
@@ -741,6 +1007,7 @@ class Handler(BaseHTTPRequestHandler):
                 apps.launch(b["id"])
             elif path == "/api/home":
                 apps.home()
+                ui_seq["home"] += 1
             elif path == "/api/settings":
                 apps.home()
                 ui_seq["settings"] += 1
@@ -752,6 +1019,11 @@ class Handler(BaseHTTPRequestHandler):
                 type_text(b.get("text", ""))
             elif path == "/api/volume":
                 return self._json(volume_set(b))
+            elif path == "/api/tasks":
+                tasks.action(str(b.get("id", "")), str(b.get("action", "")))
+                return self._json(tasks.list())
+            elif path == "/api/scene":
+                scene_start(str(b.get("id", "")))
             elif path == "/api/spotify":
                 spotify_cmd(b.get("action", ""))
                 time.sleep(0.3)   # να προλάβει το MPRIS να ενημερωθεί
@@ -875,12 +1147,17 @@ class Refresh:
 
 
 def background_loop():
-    started = False
+    started, n = False, 0
     while True:
         try:
             if not started and find_windows(LAUNCHER_WINDOW):
                 apps.autostart()  # μόλις ανέβει το X και το μενού
                 started = True
+            elif started and n % 15 == 0:
+                # Και κάθε 30 s: π.χ. μετά από restart του backend το systemd κλείνει
+                # το κρυφό Spotify, ενώ το παράθυρό του φαινόταν ακόμα στον 1ο έλεγχο.
+                apps.autostart()
+            n += 1
             if started:
                 cast.tick()
                 refresh.tick()
@@ -895,6 +1172,7 @@ LOGDIR = Path.home() / ".local/share/tvbox"
 LOGDIR.mkdir(parents=True, exist_ok=True)
 apps = Apps()
 cast = Cast()
+tasks = Tasks()
 refresh = Refresh()
 pip = Pip()
 camstream = CamStream()

@@ -37,7 +37,7 @@ PiP κάμερας και σελίδα τηλεκοντρόλ για κινητ�
   κάμερα `tools/mock/cam.jpg`, ψεύτικα δίκτυα WiFi· κωδικός «wrong» = αποτυχία).
   Παράμετροι URL: `?focus=<id>`, `?theme=espresso|amber|titanium`,
   `?settings=1|wifi|pw|power`, `?stats=1`, `?q=`, `?fps=`, `?aa=0`, `?gl=0`,
-  `?nohud=1`, `?t=`, `?nofocus=1`. Στιγμιότυπα: headless Chrome με
+  `?nohud=1`, `?t=`, `?nofocus=1`, `?scene=cozy|fireplace`. Στιγμιότυπα: headless Chrome με
   `--use-angle=swiftshader --enable-unsafe-swiftshader --virtual-time-budget=25000`.
 - Μετά από αλλαγή στην TV, ξαναφόρτωσε το μενού:
   `kill $(pgrep -o -f "[c]lass=tvbox-launcher")` (το kiosk.sh το ξανανοίγει).
@@ -52,6 +52,22 @@ PiP κάμερας και σελίδα τηλεκοντρόλ για κινητ�
   GPU Render ~75%. Χωρίς πλήκτρο για 20″ πέφτει στα 30 fps (GPU ~39%, Chrome ~60%).
   Η σκηνή σταματά όσο το μενού δεν έχει εστίαση.
 - `./install.sh <φάση>_<βήμα>` τρέχει ένα μόνο βήμα (π.χ. `base_fan`).
+- **Σκηνές Cozy / Fireplace** (πάνελ Σκηνές, Enter): τα πάνελ φεύγουν στα πλάγια,
+  η 3D σκηνή σταματά, πίσω από το HUD παίζει `<video loop>` από `/media/fireplace.mp4`
+  (backend, με Range· αρχεία στο `~/.local/share/tvbox/media`, εκτός repo). Cozy:
+  η κάρτα Spotify κατεβαίνει κάτω δεξιά (←/→, Enter), βίντεο βουβό. Fireplace: μόνο
+  τζάκι με ήχο, παύση Spotify. Έξοδος: Esc/Back, Home (μετρητής `home` στο `/api/ui`),
+  ή blur. Το βίντεο: `./install.sh apps_fireplace` (yt-dlp σε venv από PyPI + nodejs,
+  γιατί του Debian είναι παλιό· 5,5′ από το YouTube → `launcher/fireplace/make_loop.sh`,
+  crossfade 3″ τέλους→αρχής, 1080p30 H.264). Οι 2 άλλες σκηνές μένουν οπτικές.
+  Μουσική ανά σκηνή: `config/scenes.yaml` → `POST /api/scene` (playlist μόνο αν δεν
+  παίζει ήδη κάτι· το OpenUri φέρνει μπροστά το Spotify → το backend το ξανακρύβει).
+  Η σκηνή κλείνει σε blur μόνο αν κρατήσει >3″ (το Spotify κλέβει στιγμιαία την εστίαση).
+- **Εργασίες (task manager)**: Enter στο πάνελ Σύστημα (η σίγαση έφυγε από εκεί).
+  `/api/tasks`: δέντρο διεργασιών κάθε εφαρμογής (CPU % όλου του μηχανήματος, PSS),
+  PIDs στο `$XDG_RUNTIME_DIR/tvbox-pids.json` (επιζούν από restart του backend,
+  `KillMode=process`). Κλείσιμο από εκεί → `suppressed`: χωρίς autostart (κάθε 30″)
+  μέχρι να ανοίξει ξανά από πλακίδιο. `?tasks=1|2` για δοκιμές.
 
 ### Χρήσιμες εντολές στο Mac mini
 
@@ -203,9 +219,9 @@ systemd --user (linger):
   Η προειδοποίηση «Unpatched return thunk» είναι ακίνδυνη.
 - Tapo: χρειάζεται «Λογαριασμός κάμερας» από την εφαρμογή (όχι ο λογαριασμός
   TP-Link). Ο ήχος τους έχει ακανόνιστα timestamps → `--untimed --video-sync=desync`.
-- **Χωρίς σήμα HDMI μετά από επανεκκίνηση** (μία φορά, 2026-12-01): το X έβλεπε
-  την έξοδο συνδεδεμένη στα 1080p@60, η TV όχι. Λύθηκε με `xrandr --output HDMI3
-  --off` και ξανά `--mode 1920x1080 --rate 60 --primary`. Αν ξανασυμβεί → στο `display.sh`.
+- **Χωρίς σήμα HDMI μετά από κρύα εκκίνηση** (2 φορές): το X έβλεπε την έξοδο
+  συνδεδεμένη στα 1080p@60, η TV όχι. Λύση: `xrandr --output HDMI3 --off` και ξανά
+  `--mode 1920x1080 --rate 60 --primary` — το κάνει πλέον πάντα το `display.sh`.
 - Πεδίο κωδικού στο μενού: `type=text` με `-webkit-text-security`· με
   `type=password` ο Chrome βγάζει «αποθήκευση κωδικού» που δεν κλείνει με τηλεκοντρόλ.
 - `rsync` από το Mac δεν κρατά το executable bit αν λείπει τοπικά· τα scripts
